@@ -137,6 +137,76 @@ class TestCreateCsvTable(MacroTestBase):
         assert "cluster by" not in sql
 
 
+class TestResetCsvTable(MacroTestBase):
+    @pytest.fixture(scope="class")
+    def template_name(self) -> str:
+        return "helpers.sql"
+
+    @pytest.fixture(scope="class")
+    def macro_folders_to_load(self) -> list:
+        return ["macros/materializations/seeds", "macros/relations", "macros"]
+
+    @pytest.fixture(scope="class")
+    def databricks_template_names(self) -> list:
+        return [
+            "file_format.sql",
+            "tblproperties.sql",
+            "location.sql",
+            "liquid_clustering.sql",
+        ]
+
+    @pytest.fixture
+    def agate_table(self):
+        table = Mock()
+        table.column_names = ["id", "name"]
+        return table
+
+    @pytest.fixture
+    def reset_context(self, context, relation):
+        context["this"] = relation
+        inferred = {0: "bigint", 1: "string"}
+        context["adapter"].convert_type = Mock(side_effect=lambda _table, index: inferred[index])
+        context["adapter"].quote_seed_column = Mock(side_effect=lambda col, quote: f"`{col}`")
+        context["adapter"].is_uniform = Mock(return_value=False)
+        context["adapter"].update_tblproperties_for_uniform_iceberg = Mock(return_value={})
+        catalog_relation = Mock()
+        catalog_relation.file_format = "delta"
+        context["adapter"].build_catalog_relation = Mock(return_value=catalog_relation)
+        context["adapter"].drop_relation = Mock()
+        context["adapter"].resolve_file_format = Mock(return_value="delta")
+        context["unset_tags_on_removed_columns"] = Mock()
+        context["create_csv_table"] = Mock(return_value="create table")
+        return context
+
+    def render(self, template, model, full_refresh, old_relation, agate_table):
+        return self.run_macro(
+            template, "databricks__reset_csv_table", model, full_refresh, old_relation, agate_table
+        )
+
+    def test_reset_csv_table_replaces_and_unsets_tags_on_removed_columns(
+        self, template, reset_context, agate_table
+    ):
+        old_relation = Mock(can_be_replaced=True)
+        model = {"alias": "some_table", "config": {}}
+        sql = self.render(template, model, False, old_relation, agate_table)
+
+        assert "create or replace table" in sql
+        reset_context["unset_tags_on_removed_columns"].assert_called_once_with(
+            old_relation, ["id", "name"]
+        )
+        reset_context["adapter"].drop_relation.assert_not_called()
+
+    def test_reset_csv_table_drops_when_not_replaceable(self, template, reset_context, agate_table):
+        old_relation = Mock(can_be_replaced=False)
+        model = {"alias": "some_table", "config": {}}
+        sql = self.render(template, model, False, old_relation, agate_table)
+
+        assert "create table" in sql
+        assert "create or replace table" not in sql
+        reset_context["unset_tags_on_removed_columns"].assert_not_called()
+        reset_context["adapter"].drop_relation.assert_called_once_with(old_relation)
+
+
 class TestSeedMaterialization(MacroTestBase):
     @pytest.fixture(scope="class")
     def template_name(self) -> str:
@@ -185,18 +255,32 @@ class TestSeedMaterialization(MacroTestBase):
         col_tags = Mock(set_column_tags={"id": {"pii": "false"}})
         materialization_context["adapter"].get_column_tags_from_model.return_value = col_tags
 
+        manager = Mock()
+        manager.attach_mock(materialization_context["apply_tags"], "apply_tags")
+        manager.attach_mock(materialization_context["apply_column_tags"], "apply_column_tags")
+        manager.attach_mock(materialization_context["load_csv_rows"], "load_csv_rows")
+        manager.attach_mock(materialization_context["log_seed_operation"], "log_seed_operation")
+        manager.attach_mock(materialization_context["apply_grants"], "apply_grants")
+        manager.attach_mock(materialization_context["optimize"], "optimize")
+
         macro = getattr(template.module, "dbt_macro__materialization_seed_databricks")
         macro()
 
-        materialization_context["apply_tags"].assert_called_once_with(
-            materialization_context["this"].incorporate.return_value, {"tier": "gold"}
-        )
-        materialization_context["apply_column_tags"].assert_called_once_with(
-            materialization_context["this"].incorporate.return_value, col_tags
-        )
-        materialization_context["optimize"].assert_called_once_with(
-            materialization_context["this"].incorporate.return_value
-        )
+        target = materialization_context["this"].incorporate.return_value
+        materialization_context["apply_tags"].assert_called_once_with(target, {"tier": "gold"})
+        materialization_context["apply_column_tags"].assert_called_once_with(target, col_tags)
+        materialization_context["optimize"].assert_called_once_with(target)
+
+        # Verify ordering: tags applied before load_csv_rows, log_seed_operation, and apply_grants
+        calls = [c[0] for c in manager.mock_calls]
+        assert calls == [
+            "apply_tags",
+            "apply_column_tags",
+            "load_csv_rows",
+            "log_seed_operation",
+            "apply_grants",
+            "optimize",
+        ]
 
     def test_seed_materialization_without_tags(self, template, materialization_context, config):
         macro = getattr(template.module, "dbt_macro__materialization_seed_databricks")

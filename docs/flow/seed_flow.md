@@ -18,12 +18,13 @@ flowchart LR
     PRE2["Run pre-hooks (inside transaction)"]
     RAISEV[Raise compiler error: view/MV target]
     RAISEST[Raise compiler error: streaming table target]
+    UNSET[Unset tags on removed columns]
     COR[create or replace table...]
     CREATE[create table...]
     DROP[Drop existing table]
+    TAGS[Apply table & column tags]
     INSERT[chunked inserts to table]
     GRANTS[Apply grants]
-    TAGS[Apply table & column tags]
     OPT[Run optimize for zorder / liquid_clustered_by]
     POST["Run post-hooks (inside transaction)"]
     POST2["Run post-hooks (outside transaction)"]
@@ -38,14 +39,15 @@ flowchart LR
     D2--"view/MV"-->RAISEV
     D2--"streaming table"-->RAISEST
     D2--table-->D3
-    D3--yes-->COR
-    COR-->INSERT
+    D3--yes-->UNSET
+    UNSET-->COR
+    COR-->TAGS
     D3--"no"-->DROP
     DROP-->CREATE
-    CREATE-->INSERT
+    CREATE-->TAGS
+    TAGS-->INSERT
     INSERT-->GRANTS
-    GRANTS-->TAGS
-    TAGS-->OPT
+    GRANTS-->OPT
     OPT-->POST
     POST-->POST2
 ```
