@@ -28,14 +28,6 @@
     {% set create_table_sql = create_csv_table(model, agate_table) %}
   {% endif %}
 
-  {% set sql = load_csv_rows(model, agate_table) %}
-
-  {{ log_seed_operation(agate_table, full_refresh_mode, create_table_sql, sql) }}
-
-  {% set should_revoke = should_revoke(old_relation, full_refresh_mode) %}
-  {% do apply_grants(target_relation, grant_config, should_revoke=should_revoke) %}
-  -- No need to persist docs, already handled in seed create
-
   {%- set tags = config.get('databricks_tags') -%}
   {%- if tags -%}
     {%- do apply_tags(target_relation, tags) -%}
@@ -45,6 +37,14 @@
   {% if column_tags and column_tags.set_column_tags %}
     {{ apply_column_tags(target_relation, column_tags) }}
   {% endif %}
+
+  {% set sql = load_csv_rows(model, agate_table) %}
+
+  {{ log_seed_operation(agate_table, full_refresh_mode, create_table_sql, sql) }}
+
+  {% set should_revoke = should_revoke(old_relation, full_refresh_mode) %}
+  {% do apply_grants(target_relation, grant_config, should_revoke=should_revoke) %}
+  -- No need to persist docs, already handled in seed create
 
   {% do optimize(target_relation) %}
 
