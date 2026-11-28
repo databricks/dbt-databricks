@@ -91,6 +91,10 @@ class TestCreateViewAs(MacroTestBase):
     def macro_folders_to_load(self) -> list:
         return ["macros", "macros/relations/view"]
 
+    @pytest.fixture(scope="class")
+    def databricks_template_names(self) -> list:
+        return ["relations/components/schema_mode.sql"]
+
     def render_create_view_as(self, template_bundle, sql="select 1"):
         return self.run_macro(
             template_bundle.template,
@@ -114,6 +118,44 @@ class TestCreateViewAs(MacroTestBase):
         )
 
         assert sql == expected
+
+    @pytest.mark.parametrize(
+        "schema_mode, clause",
+        [
+            ("binding", "with schema binding"),
+            ("COMPENSATION", "with schema compensation"),
+            ("type  evolution", "with schema type evolution"),
+            ("Evolution", "with schema evolution"),
+        ],
+    )
+    def test_macros_create_view_as_schema_mode(self, config, template_bundle, schema_mode, clause):
+        config["schema_mode"] = schema_mode
+        template_bundle.context["flags"] = Mock(WHICH="run")
+        template_bundle.context["get_columns_in_query"] = Mock(return_value=[])
+        template_bundle.context["column_mask_exists"] = Mock(return_value=False)
+        template_bundle.context["row_filter_exists"] = Mock(return_value=False)
+
+        sql = self.render_create_view_as(template_bundle)
+        relation = template_bundle.relation.render()
+        expected = f"create or replace view {relation} {clause} as (select 1)"
+
+        assert sql == expected
+
+    def test_macros_create_view_as_invalid_schema_mode(self, config, template_bundle):
+        config["schema_mode"] = "strict"
+        template_bundle.context["flags"] = Mock(WHICH="run")
+        template_bundle.context["get_columns_in_query"] = Mock(return_value=[])
+        template_bundle.context["column_mask_exists"] = Mock(return_value=False)
+        template_bundle.context["row_filter_exists"] = Mock(return_value=False)
+        template_bundle.context["exceptions"].raise_compiler_error.side_effect = ValueError
+
+        with pytest.raises(ValueError):
+            self.render_create_view_as(template_bundle)
+
+        template_bundle.context["exceptions"].raise_compiler_error.assert_called_once_with(
+            "Invalid schema_mode 'strict'. Expected one of: binding, compensation, type evolution,"
+            " evolution."
+        )
 
     @pytest.mark.parametrize(
         "which, materialized, policies_rejected, contract_asserted",
@@ -166,6 +208,7 @@ class TestAlterView(MacroTestBase):
         context["alter_column_comments"] = Mock()
         context["config"].persist_column_docs = Mock(return_value=False)
         context["apply_column_tags"] = Mock()
+        context["alter_schema_mode"] = Mock()
 
     @staticmethod
     def persist_id_comment(context):
@@ -237,3 +280,40 @@ class TestAlterView(MacroTestBase):
         context["apply_tblproperties"].assert_not_called()
         context["alter_query"].assert_not_called()
         context["apply_column_tags"].assert_called_once_with(template_bundle.relation, column_tags)
+
+    def test_macros__alter_view_with_schema_mode(self, config, context, template_bundle):
+        config["schema_mode"] = "evolution"
+        self.render_alter_view(template_bundle, {"schema_mode": Mock()})
+        context["alter_query"].assert_not_called()
+        context["alter_schema_mode"].assert_called_once_with(template_bundle.relation, "evolution")
+
+    def test_macros__alter_view_with_query_reapplies_schema_mode(
+        self, config, context, template_bundle
+    ):
+        config["schema_mode"] = "evolution"
+        self.render_alter_view(template_bundle, {"query": Mock()})
+        context["alter_query"].assert_called_once()
+        context["alter_schema_mode"].assert_called_once_with(template_bundle.relation, "evolution")
+
+    def test_macros__alter_view_with_query_without_schema_mode(self, context, template_bundle):
+        self.render_alter_view(template_bundle, {"query": Mock()})
+        context["alter_schema_mode"].assert_not_called()
+
+
+class TestSchemaModeMacros(MacroTestBase):
+    @pytest.fixture(scope="class")
+    def template_name(self) -> str:
+        return "schema_mode.sql"
+
+    @pytest.fixture(scope="class")
+    def macro_folders_to_load(self) -> list:
+        return ["macros/relations/components", "macros"]
+
+    def test_get_alter_schema_mode_sql(self, template_bundle):
+        sql = self.render_bundle(template_bundle, "get_alter_schema_mode_sql", "type evolution")
+        expected = f"alter view {template_bundle.relation.render()} with schema type evolution"
+
+        assert sql == expected
+
+    def test_schema_mode_clause__not_configured(self, template_bundle):
+        assert self.run_macro(template_bundle.template, "schema_mode_clause") == ""

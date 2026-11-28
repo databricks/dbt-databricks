@@ -145,6 +145,57 @@ class BaseUpdateQueryPreservesColumnComments(BaseUpdateView):
         ]
 
 
+class BaseUpdateSchemaMode(RerunSafeMixin, BaseUpdateView):
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"initial_view.sql": fixtures.schema_mode_view_sql}
+
+    @pytest.fixture(scope="class")
+    def relations_to_reset(self):
+        return ("initial_view",)
+
+    @staticmethod
+    def view_schema_mode(project):
+        results = project.run_sql(
+            "describe extended {database}.{schema}.initial_view",
+            fetch="all",
+        )
+        return next(row[1] for row in results if row[0] == "View Schema Mode")
+
+    def test_view_update_schema_mode(self, project):
+        util.run_dbt(["build"])
+        assert self.view_schema_mode(project) == "EVOLUTION"
+
+        util.write_file(
+            fixtures.schema_mode_view_sql.replace("'evolution'", "'type evolution'"),
+            "models",
+            "initial_view.sql",
+        )
+        util.run_dbt(["run"])
+        assert self.view_schema_mode(project) == "TYPE EVOLUTION"
+
+    def test_view_update_query_keeps_schema_mode(self, project):
+        util.run_dbt(["build"])
+        util.write_file(fixtures.altered_schema_mode_view_sql, "models", "initial_view.sql")
+        util.run_dbt(["run"])
+
+        assert self.view_schema_mode(project) == "EVOLUTION"
+        results = project.run_sql("select * from {database}.{schema}.initial_view", fetch="all")
+        assert results[0] == Row([1], ["id"])
+
+
+@pytest.mark.skip_profile("databricks_cluster")
+class TestUpdateViewSchemaMode(BaseUpdateSchemaMode):
+    pass
+
+
+@pytest.mark.skip_profile("databricks_cluster")
+class TestUpdateViewViaAlterSchemaMode(BaseUpdateSchemaMode):
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {"models": {"+view_update_via_alter": True}}
+
+
 class BaseRemoveTags(BaseUpdateView):
     def test_view_update_remove_tags(self, project):
         util.run_dbt(["build"])
