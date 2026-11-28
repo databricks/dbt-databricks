@@ -1,6 +1,6 @@
 # View Flow
 
-_Last updated: 2026-10-26_
+_Last updated: 2026-11-28_
 
 > Views run one flow; the `use_materialization_v2` behavior flag does not change it. See
 > [flow/README.md](README.md) for the flag. Source:
@@ -59,6 +59,12 @@ changes; upstream type changes alone do not trigger a query update for those exp
 Column-comment-only changes retain their own diff path. Query updates skip that diff and instead
 reapply documented comments to the columns read after `ALTER VIEW AS`, regardless of an inherited
 `file_format`, so a comment change on a column the new query removed is not applied.
+
+`schema_mode` (`binding`, `compensation`, `type evolution`, or `evolution`) renders a
+`WITH SCHEMA` clause on CREATE and replacement. An in-place alter compares it with the `View Schema
+Mode` that `DESCRIBE TABLE EXTENDED` reports and runs `ALTER VIEW ... WITH SCHEMA` when they
+differ, and also after every `ALTER VIEW AS`, which redefines the view. Leaving `schema_mode` unset
+keeps the Databricks default and never alters an existing view's mode.
 
 CREATE and view-to-view replacement both build the view through `get_create_view_as_sql`, so
 overrides of it or of `create_view_as` apply to either. Every branch then runs
