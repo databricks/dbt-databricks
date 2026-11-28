@@ -14,6 +14,8 @@ from dbt_common.events.functions import warn_or_error
 from dbt_common.exceptions import DbtValidationError
 from dbt_common.utils.encoding import md5
 
+from dbt.adapters.databricks.utils import quote
+
 # Support constants
 CONSTRAINT_SUPPORT = {
     ConstraintType.check: ConstraintSupport.ENFORCED,
@@ -85,6 +87,10 @@ class TypedConstraint(ModelLevelConstraint, ABC):
         return self.__hash__() == other.__hash__()
 
 
+def _render_columns(columns: list[str]) -> str:
+    return ", ".join(quote(column) for column in columns)
+
+
 class CustomConstraint(TypedConstraint):
     str_type = "custom"
 
@@ -104,7 +110,7 @@ class PrimaryKeyConstraint(TypedConstraint):
             raise self._render_error([["columns"]])
 
     def _render_suffix(self) -> str:
-        suffix = f"PRIMARY KEY ({', '.join(self.columns)})"
+        suffix = f"PRIMARY KEY ({_render_columns(self.columns)})"
         if self.expression:
             suffix += f" {self.expression}"
         return suffix
@@ -123,10 +129,10 @@ class ForeignKeyConstraint(TypedConstraint):
         if self.expression:
             if self.expression.strip().startswith("("):
                 return f"FOREIGN KEY {self.expression}"
-            return f"FOREIGN KEY ({', '.join(self.columns)}) {self.expression}"
+            return f"FOREIGN KEY ({_render_columns(self.columns)}) {self.expression}"
         return (
-            f"FOREIGN KEY ({', '.join(self.columns)}) REFERENCES "
-            + f"{self.to} ({', '.join(self.to_columns)})"
+            f"FOREIGN KEY ({_render_columns(self.columns)}) REFERENCES "
+            + f"{self.to} ({_render_columns(self.to_columns)})"
         )
 
 

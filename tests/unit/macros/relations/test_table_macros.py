@@ -465,7 +465,7 @@ class TestSafeRelationReplace(MacroTestBase):
             f"{target} drop constraint if exists {stg_fk}",
             f"{target} drop constraint if exists {stg_named}",
             f"{target} drop constraint if exists {stg_pk}",
-            f"{target} add constraint {pk} primary key (id)",
-            f"{target} add constraint {fk} foreign key (parent_id) references p (id)",
-            f"{target} add constraint fk_named foreign key (other_id) references o (id)",
+            f"{target} add constraint {pk} primary key (`id`)",
+            f"{target} add constraint {fk} foreign key (`parent_id`) references p (`id`)",
+            f"{target} add constraint fk_named foreign key (`other_id`) references o (`id`)",
         ]

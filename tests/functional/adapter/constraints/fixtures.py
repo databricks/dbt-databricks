@@ -799,3 +799,47 @@ sources:
     tables:
       - name: safer_self_ref
 """
+
+quoted_key_columns_parent_sql = """
+select 1 as `Id`
+"""
+
+quoted_key_columns_child_sql = """
+select 1 as `Item Id`, 1 as `Parent Id`
+"""
+
+quoted_key_columns_schema_yml = """
+version: 2
+models:
+  - name: quoted_key_columns_parent
+    config:
+      materialized: table
+      contract:
+        enforced: true
+    columns:
+      - name: Id
+        data_type: int
+        constraints:
+          - type: not_null
+          - type: primary_key
+            name: pk_quoted_key_columns_parent
+  - name: quoted_key_columns_child
+    config:
+      materialized: table
+      contract:
+        enforced: true
+    columns:
+      - name: Item Id
+        data_type: int
+        constraints:
+          - type: not_null
+          - type: primary_key
+            name: pk_quoted_key_columns_child
+      - name: Parent Id
+        data_type: int
+        constraints:
+          - type: foreign_key
+            name: fk_quoted_key_columns_child
+            to: ref('quoted_key_columns_parent')
+            to_columns: [Id]
+"""
