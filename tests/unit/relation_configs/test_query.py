@@ -12,6 +12,7 @@ from dbt.adapters.databricks.relation_configs.query import (
     QueryConfig,
     QueryProcessor,
 )
+from dbt.adapters.databricks.relation_configs.schema_mode import SchemaModeConfig
 from dbt.adapters.databricks.relation_configs.tags import TagsConfig
 from dbt.adapters.databricks.relation_configs.tblproperties import TblPropertiesConfig
 from dbt.adapters.databricks.relation_configs.view import ViewConfig
@@ -125,6 +126,7 @@ class TestViewQueryChanges:
                 "comment": CommentConfig(),
                 "column_comments": ColumnCommentsConfig(comments={"id": ""}),
                 "column_tags": ColumnTagsConfig(set_column_tags={}),
+                "schema_mode": SchemaModeConfig(),
                 **components,
             }
         )
@@ -191,3 +193,15 @@ class TestViewQueryChanges:
 
         assert changeset is not None
         assert changeset.requires_full_refresh
+
+    def test_schema_mode_change_is_altered_in_place(self):
+        schema_mode = SchemaModeConfig(schema_mode="EVOLUTION")
+        config = self.view_config(schema_mode=schema_mode)
+
+        changeset = config.get_changeset(
+            self.view_config(schema_mode=SchemaModeConfig(schema_mode="COMPENSATION"))
+        )
+
+        assert changeset is not None
+        assert changeset.changes == {"schema_mode": schema_mode}
+        assert not changeset.requires_full_refresh

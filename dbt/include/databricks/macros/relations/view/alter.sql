@@ -9,6 +9,7 @@
   {% set query = changes.get("query") %}
   {% set column_comments = changes.get("column_comments") %}
   {% set column_tags = changes.get("column_tags") %}
+  {% set schema_mode = changes.get("schema_mode") %}
   {% if tags %}
     {{ apply_tags(target_relation, tags.set_tags) }}
   {% endif %}
@@ -29,6 +30,10 @@
     {% endif %}
   {% elif column_comments %}
     {{ alter_column_comments(target_relation, column_comments.comments) }}
+  {% endif %}
+  {#-- ALTER VIEW AS <query> replaces the view definition, so reapply the configured schema mode. --#}
+  {% if schema_mode or (query and config.get('schema_mode')) %}
+    {{ alter_schema_mode(target_relation, config.get('schema_mode')) }}
   {% endif %}
   {% if column_tags %}
     {{ apply_column_tags(target_relation, column_tags) }}
