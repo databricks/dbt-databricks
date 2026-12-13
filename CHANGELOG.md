@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.2 (TBD)
+
+### Fixes
+
+- Refresh a snapshot's sources right before its `MERGE`, so snapshots on Parquet and other non-Delta sources no longer fail with `DEFAULT_FILE_NOT_FOUND` when an external job overwrites the source files mid-run (thanks @rcolman6!) (resolves [#386](https://github.com/databricks/dbt-databricks/issues/386))
+
 ## dbt-databricks 1.13.1 (Nov 19, 2026)
 
 ### Features

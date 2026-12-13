@@ -268,3 +268,16 @@
 
 
 {%- endmacro %}
+
+{% macro refresh_snapshot_sources(model) %}
+    {%- for node_id in model.depends_on.nodes if node_id in graph.sources -%}
+        {%- set source_node = graph.sources[node_id] -%}
+        {%- set source_relation = api.Relation.create(
+                database=source_node.database,
+                schema=source_node.schema,
+                identifier=source_node.identifier) -%}
+        {%- call statement('refresh_snapshot_source') -%}
+            refresh table {{ source_relation.render() }}
+        {%- endcall -%}
+    {%- endfor -%}
+{% endmacro %}

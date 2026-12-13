@@ -96,6 +96,10 @@
 
   {{ check_time_data_types(build_or_select_sql) }}
 
+  {#- Invalidate cached file listings of upstream sources right before the main statement, so an
+      external overwrite of a non-Delta source after staging doesn't fail the merge. -#}
+  {% do refresh_snapshot_sources(model) %}
+
   {% call statement('main') %}
       {{ final_sql }}
   {% endcall %}
