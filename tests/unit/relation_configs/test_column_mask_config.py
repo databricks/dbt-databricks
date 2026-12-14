@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 
+import pytest
 from agate import Table
 
 from dbt.adapters.databricks.relation_configs.column_mask import (
@@ -102,3 +103,65 @@ class TestColumnMaskConfig:
         other = ColumnMaskConfig(set_column_masks={"col1": {"function": "mask1"}})
         diff = config.get_diff(other)
         assert diff is None
+
+    @pytest.mark.parametrize(
+        "function",
+        ["db.schema.mask", "`db`.`schema`.`mask`", "DB.Schema.MASK", "`DB`.`Schema`.`MASK`"],
+    )
+    def test_get_diff__equivalent_function_names(self, function):
+        config = ColumnMaskConfig(set_column_masks={"Col1": {"function": function}})
+        other = ColumnMaskConfig(set_column_masks={"col1": {"function": "db.schema.mask"}})
+
+        assert config.get_diff(other) is None
+        assert other.get_diff(config) is None
+        assert config.set_column_masks["Col1"]["function"] == function
+
+    @pytest.mark.parametrize(
+        "mask",
+        [
+            {"function": "`other`.`schema`.`mask`"},
+            {"function": "`db`.`other`.`mask`"},
+            {"function": "`db`.`schema`.`other`"},
+            {"function": "`db`.`schema`.`mask`", "using_columns": "id"},
+        ],
+    )
+    def test_get_diff__changed_mask_keeps_original_sql(self, mask):
+        config = ColumnMaskConfig(set_column_masks={"Col1": mask})
+        other = ColumnMaskConfig(set_column_masks={"col1": {"function": "db.schema.mask"}})
+
+        assert config.get_diff(other) == config
+
+    @pytest.mark.parametrize(
+        "using_columns",
+        ["id, 'VALUE'", "id, '`value`'", "other_id, 'value'", "'value', id"],
+    )
+    def test_get_diff__using_columns_changes_are_preserved(self, using_columns):
+        config = ColumnMaskConfig(
+            set_column_masks={
+                "col1": {"function": "`DB`.`Schema`.`MASK`", "using_columns": using_columns}
+            }
+        )
+        other = ColumnMaskConfig(
+            set_column_masks={
+                "col1": {"function": "db.schema.mask", "using_columns": "id, 'value'"}
+            }
+        )
+
+        assert config.get_diff(other) == config
+
+    def test_get_diff__processor_qualified_function_matches_server(self):
+        model = Mock(database="db", schema="schema")
+        model.columns = {
+            "col1": {"_extra": {"column_mask": {"function": "Mask", "using_columns": "id"}}}
+        }
+        desired = ColumnMaskProcessor.from_relation_config(model)
+        existing = ColumnMaskProcessor.from_relation_results(
+            {
+                "column_masks": Table(
+                    rows=[["col1", "db.schema.mask", "id"]],
+                    column_names=["column_name", "mask_name", "using_columns"],
+                )
+            }
+        )
+
+        assert desired.get_diff(existing) is None

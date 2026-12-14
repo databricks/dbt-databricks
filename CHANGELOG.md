@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.2 (TBD)
+
+### Fixes
+
+- Avoid reapplying unchanged column masks when function names differ only in casing or backtick quoting.
+
 ## dbt-databricks 1.13.1 (Nov 19, 2026)
 
 ### Features

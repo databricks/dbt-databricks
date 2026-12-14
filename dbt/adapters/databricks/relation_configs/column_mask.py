@@ -15,25 +15,25 @@ class ColumnMaskConfig(DatabricksComponentConfig):
     set_column_masks: dict[str, dict[str, str]]
     unset_column_masks: list[str] = []
 
+    @staticmethod
+    def _normalize_mask(mask: dict[str, str]) -> dict[str, str]:
+        # USING COLUMNS can contain case-sensitive SQL literals.
+        return {**mask, "function": mask["function"].lower().replace("`", "")}
+
     def get_diff(self, other: "ColumnMaskConfig") -> Optional["ColumnMaskConfig"]:
-        # Find column masks that need to be unset
-        # Use case-insensitive comparison for column names (Databricks queries are case-insensitive)
         self_column_masks_lower = {k.lower() for k in self.set_column_masks.keys()}
         unset_column_mask = [
             col for col in other.set_column_masks if col.lower() not in self_column_masks_lower
         ]
 
-        # Find column masks that need to be set or updated
-        # Use case-insensitive comparison for column names, but preserve exact mask values
-        other_column_masks_lower = {}
-        for k, v in other.set_column_masks.items():
-            other_column_masks_lower[k.lower()] = v
+        other_column_masks_lower = {
+            col.lower(): self._normalize_mask(mask) for col, mask in other.set_column_masks.items()
+        }
 
         set_column_mask = {}
         for col, mask in self.set_column_masks.items():
-            # Case-insensitive column name lookup, but exact mask value comparison
             other_mask = other_column_masks_lower.get(col.lower())
-            if other_mask is None or other_mask != mask:
+            if other_mask != self._normalize_mask(mask):
                 set_column_mask[col] = mask
 
         if set_column_mask or unset_column_mask:

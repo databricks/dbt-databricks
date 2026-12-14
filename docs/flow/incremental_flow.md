@@ -1,6 +1,6 @@
 # Incremental Flow
 
-_Last updated: 2026-10-28_
+_Last updated: 2026-12-14_
 
 > Two diagrams follow: **Existing** is the default path, **New** is used when the
 > `use_materialization_v2` behavior flag is enabled. See [flow/README.md](README.md) for what the
@@ -94,6 +94,10 @@ the incremental branch even when its configuration changes. Safe staging is sele
 non-replaceable relation or shallow clone is dropped before `create_table_at`. Unlike the Existing
 path, V2 does not call `persist_docs` — relation and column comments are handled via
 `apply_config_changeset` or the create/insert path.
+
+Column-mask function names compare without backticks and case-insensitively, so an unchanged
+mask does not issue `ALTER COLUMN ... SET MASK` just because catalog metadata uses a different
+spelling. `using_columns` remains an exact comparison because it can contain SQL literals.
 
 Safe staging renames tables, which Databricks rejects for Hive metastore managed Delta tables on
 S3 unless `spark.databricks.delta.alterTable.rename.enabledOnAWS` is set on the cluster.
