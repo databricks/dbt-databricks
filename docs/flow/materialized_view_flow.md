@@ -1,6 +1,6 @@
 # Materialized View Flow
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-14_
 
 > Materialized views do **not** use the `use_materialization_v2` flag — there is a single path.
 > Source: `dbt/include/databricks/macros/materializations/materialized_view.sql`.
@@ -53,6 +53,9 @@ flowchart TD
 
 Notes:
 
+- Configuration diff reads row-filter metadata only when the model declares a filter; calls
+  without model config retain the read. The JSON path still fetches the view definition but skips
+  parsing unused row-filter metadata.
 - See the [streaming table flow](streaming_table_flow.md) notes — the scenario selection, no-op
   handling, `on_configuration_change` semantics, and delegation to the shared
   [replace flow](replace_flow.md) are the same.

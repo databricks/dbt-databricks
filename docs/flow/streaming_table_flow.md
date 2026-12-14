@@ -1,6 +1,6 @@
 # Streaming Table Flow
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-14_
 
 > Streaming tables do **not** use the `use_materialization_v2` flag — there is a single path.
 > Source: `dbt/include/databricks/macros/materializations/streaming_table.sql`.
@@ -48,6 +48,9 @@ flowchart TD
 
 Notes:
 
+- Configuration diff skips the row-filter query or JSON metadata fetch when the model declares
+  no row filter. Other relation metadata is still fetched; calls without model config retain
+  the policy read.
 - **Scenario selection** happens in `streaming_table_get_build_sql`, which returns a SQL string, a
   statement list for some replacement paths, or an empty string for no-op handling.
 - **No-op re-runs**: when there are no configuration changes and the streaming table is

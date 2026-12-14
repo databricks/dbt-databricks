@@ -14,6 +14,9 @@ class ColumnMaskConfig(DatabricksComponentConfig):
     # column name -> mask config (function name and optional using_columns)
     set_column_masks: dict[str, dict[str, str]]
 
+    def requires_server_metadata_for_diff(self) -> bool:
+        return bool(self.set_column_masks)
+
     def get_diff(self, other: "ColumnMaskConfig") -> Optional["ColumnMaskConfig"]:
         # Add-only: masks the model doesn't declare may be owned by other tools, so they stay.
         # Column names compare case-insensitively; mask values compare exactly.

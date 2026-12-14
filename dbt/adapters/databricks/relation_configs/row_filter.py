@@ -34,6 +34,9 @@ class RowFilterConfig(DatabricksComponentConfig):
     # (distinguishes diff result from `diff or value` fallback state)
     is_change: bool = False
 
+    def requires_server_metadata_for_diff(self) -> bool:
+        return self.function is not None
+
     @staticmethod
     def _normalize_function(func: Optional[str]) -> Optional[str]:
         """Normalize function name for comparison (lowercase, strip backticks)."""
