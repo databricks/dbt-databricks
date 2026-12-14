@@ -9,7 +9,11 @@ from tests.functional.adapter.column_masks.fixtures import (
     model,
     model_with_extra_args,
 )
-from tests.functional.adapter.fixtures import MaterializationV1Mixin, MaterializationV2Mixin
+from tests.functional.adapter.fixtures import (
+    MaterializationV1Mixin,
+    MaterializationV2Mixin,
+    RerunSafeMixin,
+)
 
 
 def _create_password_mask(project):
@@ -107,13 +111,46 @@ class TestColumnMaskTable(ColumnMaskMixin):
 
 
 @pytest.mark.skip_profile("databricks_cluster")
-class TestIncrementalColumnMask(ColumnMaskMixin):
+class TestIncrementalColumnMask(RerunSafeMixin, ColumnMaskMixin):
+    @pytest.fixture(scope="class")
+    def relations_to_reset(self):
+        return ("base_model",)
+
     @pytest.fixture(scope="class")
     def models(self):
         return {
             "base_model.sql": base_model_sql.replace("table", "incremental"),
             "schema.yml": model,
         }
+
+    def test_equivalent_mask_function_on_incremental_runs(self, project):
+        _create_password_mask(project)
+        run_dbt(["run"])
+
+        for function in (
+            "PASSWORD_MASK",
+            f"`{project.database}`.`{project.test_schema}`.`PASSWORD_MASK`",
+        ):
+            write_file(
+                model.replace("function: password_mask", f"function: {function!r}"),
+                "models",
+                "schema.yml",
+            )
+            run_dbt(["run"])
+
+            masks = project.run_sql(
+                f"""
+                SELECT column_name, mask_name
+                FROM {project.database}.information_schema.column_masks
+                WHERE table_schema = '{project.test_schema}' AND table_name = 'base_model'
+                """,
+                fetch="all",
+            )
+            assert masks == [
+                ("password", f"{project.database}.{project.test_schema}.password_mask")
+            ]
+            rows = project.run_sql("SELECT id, password FROM base_model", fetch="all")
+            assert rows and all(row == ("abc123", "*****") for row in rows)
 
 
 @pytest.mark.skip_profile("databricks_cluster", "databricks_uc_cluster")
