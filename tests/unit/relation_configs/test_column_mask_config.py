@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 
+import pytest
 from agate import Table
 
 from dbt.adapters.databricks.relation_configs.column_mask import (
@@ -61,6 +62,11 @@ class TestColumnMaskProcessor:
 
 
 class TestColumnMaskConfig:
+    @pytest.mark.parametrize("masks", [{}, {"col": {"function": "`cat`.`schema`.`A``b`"}}])
+    def test_requires_server_metadata_for_diff(self, masks):
+        config = ColumnMaskConfig(set_column_masks=masks)
+        assert config.requires_server_metadata_for_diff() is bool(masks)
+
     def test_get_diff__empty_and_some_exist(self):
         config = ColumnMaskConfig(set_column_masks={})
         other = ColumnMaskConfig(set_column_masks={"col1": {"function": "mask1"}})

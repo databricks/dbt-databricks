@@ -77,6 +77,7 @@ from dbt.adapters.databricks.relation_configs.base import (
     DatabricksRelationConfig,
     DatabricksRelationConfigBase,
 )
+from dbt.adapters.databricks.relation_configs.column_mask import ColumnMaskProcessor
 from dbt.adapters.databricks.relation_configs.column_tags import (
     ColumnTagsConfig,
     ColumnTagsProcessor,
@@ -87,6 +88,7 @@ from dbt.adapters.databricks.relation_configs.materialized_view import (
     MaterializedViewConfig,
 )
 from dbt.adapters.databricks.relation_configs.metric_view import MetricViewConfig
+from dbt.adapters.databricks.relation_configs.row_filter import RowFilterProcessor
 from dbt.adapters.databricks.relation_configs.streaming_table import (
     StreamingTableConfig,
 )
@@ -1389,17 +1391,29 @@ class MaterializedViewAPI(DeltaLiveTableAPIBase[MaterializedViewConfig]):
         else:
             results["information_schema.column_tags"] = None
 
+        row_filter_config = (
+            model_config.config.get(RowFilterProcessor.name) if model_config else None
+        )
+        needs_row_filter = (
+            row_filter_config is None or row_filter_config.requires_server_metadata_for_diff()
+        )
+        results["row_filters"] = None
+
         if adapter.is_describe_as_json_supported(relation):
             json_metadata = adapter.fetch_json_metadata(relation)
             results["information_schema.views"] = (
                 DatabricksDescribeJsonMetadata.parse_view_description(json_metadata)
             )
-            results["row_filters"] = DatabricksDescribeJsonMetadata.parse_row_filter(json_metadata)
+            if needs_row_filter:
+                results["row_filters"] = DatabricksDescribeJsonMetadata.parse_row_filter(
+                    json_metadata
+                )
         else:
             results["information_schema.views"] = get_first_row(
                 adapter.execute_macro("get_view_description", kwargs=kwargs)
             )
-            results["row_filters"] = adapter.execute_macro("fetch_row_filters", kwargs=kwargs)
+            if needs_row_filter:
+                results["row_filters"] = adapter.execute_macro("fetch_row_filters", kwargs=kwargs)
 
         results["show_tblproperties"] = adapter.execute_macro("fetch_tbl_properties", kwargs=kwargs)
 
@@ -1446,11 +1460,18 @@ class StreamingTableAPI(DeltaLiveTableAPIBase[StreamingTableConfig]):
 
         results["show_tblproperties"] = adapter.execute_macro("fetch_tbl_properties", kwargs=kwargs)
 
-        if adapter.is_describe_as_json_supported(relation):
-            json_metadata = adapter.fetch_json_metadata(relation)
-            results["row_filters"] = DatabricksDescribeJsonMetadata.parse_row_filter(json_metadata)
-        else:
-            results["row_filters"] = adapter.execute_macro("fetch_row_filters", kwargs=kwargs)
+        row_filter_config = (
+            model_config.config.get(RowFilterProcessor.name) if model_config else None
+        )
+        results["row_filters"] = None
+        if row_filter_config is None or row_filter_config.requires_server_metadata_for_diff():
+            if adapter.is_describe_as_json_supported(relation):
+                json_metadata = adapter.fetch_json_metadata(relation)
+                results["row_filters"] = DatabricksDescribeJsonMetadata.parse_row_filter(
+                    json_metadata
+                )
+            else:
+                results["row_filters"] = adapter.execute_macro("fetch_row_filters", kwargs=kwargs)
 
         return results
 
@@ -1493,37 +1514,76 @@ class IncrementalTableAPI(RelationAPIBase[IncrementalTableConfig]):
             else:
                 results["information_schema.column_tags"] = None
 
-            if adapter.is_describe_as_json_supported(relation):
-                json_metadata = adapter.fetch_json_metadata(relation)
-                relation_metadata = DatabricksDescribeJsonMetadata.from_json_metadata(json_metadata)
-                results["non_null_constraint_columns"] = relation_metadata.non_null_constraints
-                results["primary_key_constraints"] = relation_metadata.primary_key_constraints
-                results["foreign_key_constraints"] = relation_metadata.foreign_key_constraints
-                results["column_masks"] = relation_metadata.column_masks
-                results["row_filters"] = relation_metadata.row_filters
-            else:
-                constraint_config = (
-                    model_config.config.get(ConstraintsProcessor.name) if model_config else None
-                )
-                if (
-                    constraint_config is None
-                    or constraint_config.requires_server_metadata_for_diff()
-                ):
-                    results["non_null_constraint_columns"] = adapter.execute_macro(
-                        "fetch_non_null_constraint_columns", kwargs=kwargs
-                    )
-                    results["primary_key_constraints"] = adapter.execute_macro(
-                        "fetch_primary_key_constraints", kwargs=kwargs
-                    )
-                    results["foreign_key_constraints"] = adapter.execute_macro(
-                        "fetch_foreign_key_constraints", kwargs=kwargs
-                    )
+            constraint_config = (
+                model_config.config.get(ConstraintsProcessor.name) if model_config else None
+            )
+            needs_constraints = (
+                constraint_config is None or constraint_config.requires_server_metadata_for_diff()
+            )
+            column_mask_config = (
+                model_config.config.get(ColumnMaskProcessor.name) if model_config else None
+            )
+            needs_column_masks = (
+                column_mask_config is None or column_mask_config.requires_server_metadata_for_diff()
+            )
+            row_filter_config = (
+                model_config.config.get(RowFilterProcessor.name) if model_config else None
+            )
+            needs_row_filter = (
+                row_filter_config is None or row_filter_config.requires_server_metadata_for_diff()
+            )
+            results.update(
+                non_null_constraint_columns=None,
+                primary_key_constraints=None,
+                foreign_key_constraints=None,
+                column_masks=None,
+                row_filters=None,
+            )
+
+            if needs_constraints or needs_column_masks or needs_row_filter:
+                if adapter.is_describe_as_json_supported(relation):
+                    json_metadata = adapter.fetch_json_metadata(relation)
+                    if needs_constraints:
+                        results["non_null_constraint_columns"] = (
+                            DatabricksDescribeJsonMetadata.parse_non_null_constraints(json_metadata)
+                        )
+                        results["primary_key_constraints"] = (
+                            DatabricksDescribeJsonMetadata.parse_primary_key_constraints(
+                                json_metadata
+                            )
+                        )
+                        results["foreign_key_constraints"] = (
+                            DatabricksDescribeJsonMetadata.parse_foreign_key_constraints(
+                                json_metadata
+                            )
+                        )
+                    if needs_column_masks:
+                        results["column_masks"] = DatabricksDescribeJsonMetadata.parse_column_masks(
+                            json_metadata
+                        )
+                    if needs_row_filter:
+                        results["row_filters"] = DatabricksDescribeJsonMetadata.parse_row_filter(
+                            json_metadata
+                        )
                 else:
-                    results["non_null_constraint_columns"] = None
-                    results["primary_key_constraints"] = None
-                    results["foreign_key_constraints"] = None
-                results["column_masks"] = adapter.execute_macro("fetch_column_masks", kwargs=kwargs)
-                results["row_filters"] = adapter.execute_macro("fetch_row_filters", kwargs=kwargs)
+                    if needs_constraints:
+                        results["non_null_constraint_columns"] = adapter.execute_macro(
+                            "fetch_non_null_constraint_columns", kwargs=kwargs
+                        )
+                        results["primary_key_constraints"] = adapter.execute_macro(
+                            "fetch_primary_key_constraints", kwargs=kwargs
+                        )
+                        results["foreign_key_constraints"] = adapter.execute_macro(
+                            "fetch_foreign_key_constraints", kwargs=kwargs
+                        )
+                    if needs_column_masks:
+                        results["column_masks"] = adapter.execute_macro(
+                            "fetch_column_masks", kwargs=kwargs
+                        )
+                    if needs_row_filter:
+                        results["row_filters"] = adapter.execute_macro(
+                            "fetch_row_filters", kwargs=kwargs
+                        )
 
         results["show_tblproperties"] = adapter.execute_macro("fetch_tbl_properties", kwargs=kwargs)
 

@@ -10,6 +10,12 @@ from dbt.adapters.databricks.relation_configs.row_filter import (
 
 
 class TestRowFilterConfig:
+    @pytest.mark.parametrize("function", [None, "cat.schema.fn", "`cat`.`schema`.`A``b`"])
+    def test_requires_server_metadata_for_diff(self, function):
+        assert RowFilterConfig(function=function).requires_server_metadata_for_diff() is (
+            function is not None
+        )
+
     def test_no_change_when_both_none(self):
         desired = RowFilterConfig()
         existing = RowFilterConfig()

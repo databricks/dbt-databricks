@@ -28,6 +28,7 @@ from dbt.adapters.databricks.credentials import (
 from dbt.adapters.databricks.impl import (
     DESCRIBE_TABLE_EXTENDED_MACRO_NAME,
     DatabricksConfig,
+    DatabricksDescribeJsonMetadata,
     DatabricksRelationInfo,
     IncrementalTableAPI,
     MaterializedViewAPI,
@@ -41,6 +42,7 @@ from dbt.adapters.databricks.relation import (
     DatabricksRelationType,
     DatabricksTableType,
 )
+from dbt.adapters.databricks.relation_configs.column_mask import ColumnMaskConfig
 from dbt.adapters.databricks.relation_configs.column_tags import (
     ColumnTagsConfig,
     ColumnTagsProcessor,
@@ -52,6 +54,7 @@ from dbt.adapters.databricks.relation_configs.constraints import (
 from dbt.adapters.databricks.relation_configs.incremental import IncrementalTableConfig
 from dbt.adapters.databricks.relation_configs.materialized_view import MaterializedViewConfig
 from dbt.adapters.databricks.relation_configs.metric_view import MetricViewConfig
+from dbt.adapters.databricks.relation_configs.row_filter import RowFilterConfig, RowFilterProcessor
 from dbt.adapters.databricks.relation_configs.streaming_table import StreamingTableConfig
 from dbt.adapters.databricks.relation_configs.tags import TagsConfig, TagsProcessor
 from dbt.adapters.databricks.relation_configs.view import ViewConfig
@@ -1549,6 +1552,142 @@ class TestIsDescribeAsJsonSupported(DatabricksAdapterBase):
 
 
 class TestDescribeRelationMetadataFetchPlanning:
+    @pytest.mark.parametrize("json_supported", [False, True])
+    @pytest.mark.parametrize("config_state", ["none", "missing", "empty", "declared"])
+    @pytest.mark.parametrize("kind", ["incremental", "mv", "st"])
+    def test_policy_metadata_fetch_plan(self, kind, config_state, json_supported):
+        api, config_type = {
+            "incremental": (IncrementalTableAPI, IncrementalTableConfig),
+            "mv": (MaterializedViewAPI, MaterializedViewConfig),
+            "st": (StreamingTableAPI, StreamingTableConfig),
+        }[kind]
+        adapter = self._create_adapter(json_supported)
+        adapter.fetch_json_metadata.return_value = {"view_text": "select 1"}
+        relation = getattr(self, f"_create_{kind}_relation")()
+        components = {}
+        if config_state in ("empty", "declared"):
+            components = {
+                "row_filter": RowFilterConfig(
+                    function="`cat`.`schema`.`A``b`" if config_state == "declared" else None
+                ),
+                "column_masks": ColumnMaskConfig(
+                    set_column_masks={"id": {"function": "mask"}}
+                    if config_state == "declared"
+                    else {}
+                ),
+                "constraints": ConstraintsConfig(
+                    set_non_nulls=[], set_constraints=[], contract_enforced=False
+                ),
+            }
+        model_config = None if config_state == "none" else config_type(config=components)
+        needs_policy = config_state != "empty"
+        with (
+            patch.object(
+                DatabricksDescribeJsonMetadata, "parse_row_filter", return_value="row_filters"
+            ) as parse_filter,
+            patch.object(
+                DatabricksDescribeJsonMetadata, "parse_column_masks", return_value="column_masks"
+            ) as parse_masks,
+        ):
+            results = api._describe_relation(adapter, relation, model_config)
+
+        macros = self._called_macro_names(adapter)
+        assert ("fetch_row_filters" in macros) is (needs_policy and not json_supported)
+        assert parse_filter.called is (needs_policy and json_supported)
+        assert (results.get("row_filters") is not None) is needs_policy
+        if kind == "incremental":
+            assert ("fetch_column_masks" in macros) is (needs_policy and not json_supported)
+            assert parse_masks.called is (needs_policy and json_supported)
+            assert (results.get("column_masks") is not None) is needs_policy
+        assert adapter.fetch_json_metadata.called is (
+            json_supported and (needs_policy or kind == "mv")
+        )
+        assert "fetch_tbl_properties" in macros
+        assert DESCRIBE_TABLE_EXTENDED_MACRO_NAME in macros
+        if kind == "mv":
+            assert results["information_schema.views"][0] == (
+                "select 1" if json_supported else "view_description"
+            )
+
+    @pytest.mark.parametrize("json_supported", [False, True])
+    @pytest.mark.parametrize("required", ["row_filter", "column_masks", "constraints"])
+    def test_incremental_fetches_only_required_json_components(self, required, json_supported):
+        adapter = self._create_adapter(json_supported)
+        adapter.fetch_json_metadata.return_value = {}
+        relation = self._create_incremental_relation()
+        config = IncrementalTableConfig(
+            config={
+                "row_filter": RowFilterConfig(
+                    function="filter" if required == "row_filter" else None
+                ),
+                "column_masks": ColumnMaskConfig(
+                    set_column_masks={"id": {"function": "mask"}}
+                    if required == "column_masks"
+                    else {}
+                ),
+                "constraints": ConstraintsConfig(
+                    set_non_nulls=[],
+                    set_constraints=[],
+                    contract_enforced=required == "constraints",
+                ),
+            }
+        )
+        parser_names = {
+            "row_filters": "parse_row_filter",
+            "column_masks": "parse_column_masks",
+            "non_null_constraint_columns": "parse_non_null_constraints",
+            "primary_key_constraints": "parse_primary_key_constraints",
+            "foreign_key_constraints": "parse_foreign_key_constraints",
+        }
+        with patch.multiple(
+            DatabricksDescribeJsonMetadata,
+            **{parser: Mock(return_value=result) for result, parser in parser_names.items()},
+        ):
+            results = IncrementalTableAPI._describe_relation(adapter, relation, config)
+            for result, parser in parser_names.items():
+                needed = result == {"row_filter": "row_filters"}.get(required, required) or (
+                    required == "constraints" and "constraint" in result
+                )
+                assert (results[result] is not None) is needed
+                assert getattr(DatabricksDescribeJsonMetadata, parser).called is (
+                    needed and json_supported
+                )
+        assert adapter.fetch_json_metadata.called is json_supported
+
+    @pytest.mark.parametrize("kind", ["incremental", "mv", "st"])
+    def test_undeclared_filter_ignores_multiple_server_filters(self, kind):
+        adapter = self._create_adapter()
+        execute_macro = adapter.execute_macro.side_effect
+        multiple_filters = agate.Table(
+            [
+                ["cat", "schema", "table", "filter1", "id"],
+                ["cat", "schema", "table", "filter2", "id"],
+            ],
+            column_names=[
+                "table_catalog",
+                "table_schema",
+                "table_name",
+                "filter_name",
+                "target_columns",
+            ],
+        )
+        with pytest.raises(ValueError, match="Multiple row filters"):
+            RowFilterProcessor.from_relation_results({"row_filters": multiple_filters})
+        adapter.execute_macro.side_effect = lambda name, kwargs=None: (
+            multiple_filters if name == "fetch_row_filters" else execute_macro(name, kwargs)
+        )
+        api, config_type = {
+            "incremental": (IncrementalTableAPI, IncrementalTableConfig),
+            "mv": (MaterializedViewAPI, MaterializedViewConfig),
+            "st": (StreamingTableAPI, StreamingTableConfig),
+        }[kind]
+        results = api._describe_relation(
+            adapter,
+            getattr(self, f"_create_{kind}_relation")(),
+            config_type(config={"row_filter": RowFilterConfig()}),
+        )
+        assert RowFilterProcessor.from_relation_results(results) == RowFilterConfig()
+
     @staticmethod
     def _create_adapter(describe_as_json_supported: bool = False):
         adapter = Mock()

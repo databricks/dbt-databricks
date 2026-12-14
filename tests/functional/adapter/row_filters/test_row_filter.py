@@ -490,3 +490,17 @@ class TestExternalPoliciesRetainedV1(ExternalPoliciesRetainedBase, Materializati
 @pytest.mark.skip_profile("databricks_cluster")
 class TestExternalPoliciesRetainedV2(ExternalPoliciesRetainedBase, MaterializationV2Mixin):
     pass
+
+
+@pytest.mark.skip_profile("databricks_cluster")
+class TestExternalPoliciesRetainedDescribeJsonOn(
+    RequiresDescribeAsJsonCapabilityMixin, TestExternalPoliciesRetainedV2
+):
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {
+            "flags": {
+                "use_materialization_v2": True,
+                "use_describe_as_json_for_relation_metadata": True,
+            }
+        }

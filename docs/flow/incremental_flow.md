@@ -1,6 +1,6 @@
 # Incremental Flow
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-14_
 
 > Two diagrams follow: **Existing** is the default path, **New** is used when the
 > `use_materialization_v2` behavior flag is enabled. See [flow/README.md](README.md) for what the
@@ -48,9 +48,11 @@ flowchart LR
 
 For an ordinary existing table, configuration changes are detected before the temporary relation
 is built but are applied only after the incremental SQL runs. This ordering differs from V2.
-On the fallback metadata path, V1 and V2 share `IncrementalTableAPI._describe_relation`: the three
-constraint-specific `information_schema` queries run only when the model has an enforced contract;
-the consolidated `DESCRIBE TABLE EXTENDED AS JSON` path is unchanged.
+V1 and V2 share `IncrementalTableAPI._describe_relation`: constraint metadata is read only for
+enforced contracts, and row-filter and column-mask metadata only for policies declared by the model.
+The legacy path skips the corresponding `information_schema` queries; the JSON path parses only
+the required components and skips `DESCRIBE TABLE EXTENDED AS JSON` entirely when none are needed.
+Calls without model config retain all metadata reads. Other relation metadata is still fetched.
 
 ## New Incremental Flow
 
