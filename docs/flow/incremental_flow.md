@@ -1,11 +1,16 @@
 # Incremental Flow
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-17_
 
 > Two diagrams follow: **Existing** is the default path, **New** is used when the
 > `use_materialization_v2` behavior flag is enabled. See [flow/README.md](README.md) for what the
 > flag is and how the selection works. Source:
 > `dbt/include/databricks/macros/materializations/incremental/incremental.sql`.
+
+For Delta and managed Iceberg, dbt runs `OPTIMIZE` after a write with `liquid_clustered_by`
+unless Predictive Optimization maintains the table. With `auto_liquid_cluster` alone, dbt leaves
+clustering to Predictive Optimization. Set `skip_optimize: false` to force inline optimization
+or `skip_optimize: true` to skip it. The project skip variables take precedence.
 
 ## Existing Incremental Flow
 
@@ -41,7 +46,7 @@ flowchart LR
     NEWCFG --> GRANTS[Apply grants]
     REPLACEDOCS --> GRANTS
     DOCS --> GRANTS
-    GRANTS --> OPT[Run optimize for zorder / liquid clustering, skipped for auto_liquid_cluster and PO-enabled liquid tables unless skip_optimize is false]
+    GRANTS --> OPT[Optimize Delta for ZORDER or liquid clustering<br/>and managed Iceberg for liquid clustering]
     OPT --> POST[Run post-hooks]
     POST --> STATIC[Restore static overwrite mode for non-full-refresh insert_overwrite]
 ```
@@ -80,7 +85,7 @@ flowchart LR
     CREATE --> GRANTS[Apply grants]
     SAFE --> GRANTS
     MERGE --> GRANTS
-    GRANTS --> OPT[Run optimize for zorder / liquid clustering, skipped for auto_liquid_cluster and PO-enabled liquid tables unless skip_optimize is false]
+    GRANTS --> OPT[Optimize Delta for ZORDER or liquid clustering<br/>and managed Iceberg for liquid clustering]
     OPT --> PYCLEAN{Python model?}
     PYCLEAN -- yes --> CLEAN[Drop intermediate relation]
     PYCLEAN -- no --> POST[Run post-hooks]

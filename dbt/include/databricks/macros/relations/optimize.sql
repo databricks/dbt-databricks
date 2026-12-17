@@ -6,12 +6,13 @@
   {%- set skip_optimize = config.get('skip_optimize', none) -%}
   {%- if skip_optimize is not none and skip_optimize | as_bool -%}
   {%- elif var('DATABRICKS_SKIP_OPTIMIZE', 'false')|lower != 'true' and
-        var('databricks_skip_optimize', 'false')|lower != 'true' and
-        adapter.resolve_file_format(config) == 'delta' -%}
-    {%- set zorder = config.get('zorder', False) -%}
+        var('databricks_skip_optimize', 'false')|lower != 'true' -%}
+    {%- set is_delta = adapter.resolve_file_format(config) == 'delta' -%}
+    {%- set supports_clustering = is_delta or config.get('table_format') == 'iceberg' -%}
+    {%- set zorder = is_delta and config.get('zorder', False) -%}
     {%- set liquid_clustered_by = config.get('liquid_clustered_by', False) -%}
     {%- set auto_liquid_cluster = config.get('auto_liquid_cluster', False) -%}
-    {%- if zorder or liquid_clustered_by or auto_liquid_cluster -%}
+    {%- if zorder or (supports_clustering and (liquid_clustered_by or auto_liquid_cluster)) -%}
       {#- Predictive Optimization clusters managed liquid tables itself; an explicit skip_optimize=false opts back in. -#}
       {%- set left_to_predictive_optimization = skip_optimize is none and (
             (liquid_clustered_by and is_predictive_optimization_enabled(relation))

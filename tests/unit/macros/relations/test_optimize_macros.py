@@ -176,3 +176,32 @@ class TestOptimizeMacros(MacroTestBase):
             "Both zorder and liquid_clustering are set but they are incompatible."
             " zorder will be ignored."
         )
+
+    @pytest.mark.parametrize(
+        "settings,po_enabled,expected",
+        [
+            ({"liquid_clustered_by": "id"}, False, "run_optimize_stmt"),
+            ({"liquid_clustered_by": "id"}, True, ""),
+            ({"liquid_clustered_by": "id", "skip_optimize": False}, True, "run_optimize_stmt"),
+            ({"liquid_clustered_by": "id", "skip_optimize": True}, False, ""),
+            ({"auto_liquid_cluster": True}, True, ""),
+            ({"auto_liquid_cluster": True, "skip_optimize": False}, True, "run_optimize_stmt"),
+            ({"zorder": "id"}, False, ""),
+            ({}, False, ""),
+        ],
+    )
+    def test_managed_iceberg_optimize(
+        self, settings, po_enabled, expected, config, context, template_bundle
+    ):
+        config.update(table_format="iceberg", **settings)
+        context["adapter"].resolve_file_format.return_value = "parquet"
+        context["is_predictive_optimization_enabled"].return_value = po_enabled
+
+        assert self.render_bundle(template_bundle, "optimize") == expected
+
+    def test_plain_parquet_skips_optimize(self, config, context, template_bundle):
+        config.update(file_format="parquet", liquid_clustered_by="id")
+        context["adapter"].resolve_file_format.return_value = "parquet"
+
+        assert self.render_bundle(template_bundle, "optimize") == ""
+        context["is_predictive_optimization_enabled"].assert_not_called()

@@ -95,3 +95,13 @@ models:
     config:
       liquid_clustered_by: ["msg", "color"]
 """
+
+managed_iceberg_liquid_sql = """
+{{ config(
+    materialized='table',
+    table_format='iceberg',
+    liquid_clustered_by='id',
+    tblproperties={'format-version': '3'},
+) }}
+select 1 as id, 'Joe' as name
+"""
