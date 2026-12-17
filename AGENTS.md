@@ -203,7 +203,7 @@ Default to no comment. Keep one only when it records a non-obvious constraint, w
 
 ## 📝 CHANGELOG Entries
 
-Every PR that changes runtime behavior updates `CHANGELOG.md` (enforced by the PR template). Add the entry under the topmost version heading (the one marked `(TBD)`), in the correct section: `### Features`, `### Fixes`, or `### Under the Hood`.
+Update `CHANGELOG.md` for every PR that changes runtime behavior. Skip the changelog for test-only PRs. Add the entry under the topmost version heading (the one marked `(TBD)`), in the correct section: `### Features`, `### Fixes`, or `### Under the Hood`.
 
 Write one line, present tense, describing the user-visible effect (not the implementation):
 
@@ -227,8 +227,6 @@ Community (external) contributions credit the author with `(thanks @<author>!)` 
 ```
 - <summary> (thanks @<author>!) ([#<PR>](.../pull/<PR>) resolves [#<ISSUE>](.../issues/<ISSUE>))
 ```
-
-Test-only PRs still get an `### Under the Hood` entry noted `(test-only, no runtime impact)`.
 
 ## 🏗 Architecture Deep Dive
 
