@@ -6,7 +6,7 @@
 
 ### Under the Hood
 
-- Allow `dbt-core` 1.12.8.
+- Allow `dbt-core` 1.12.8 ([#1797](https://github.com/databricks/dbt-databricks/pull/1797))
 
 ## dbt-databricks 1.13.1 (Nov 19, 2026)
 
