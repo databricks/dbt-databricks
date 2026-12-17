@@ -5,12 +5,11 @@ recommended fix and rough effort estimate.
 
 ## 1. Changelog entry
 
-- **Detection:** `CHANGELOG.md` is touched; its entry is under the topmost
-  `(TBD)` heading, in the correct section, and uses the repository's current
-  link and contributor-credit conventions. A missing entry is a gap for every
-  PR, including test-only changes.
-- **Recommended:** Always. Test-only changes use an `Under the Hood` entry that
-  says `(test-only, no runtime impact)`.
+- **Detection:** Mark this item **n-a** for test-only PRs. For other PRs, flag a
+  missing entry in `CHANGELOG.md`. Check that the entry is under the topmost
+  `(TBD)` heading, in the correct section, and follows the repository's link
+  and contributor-credit conventions.
+- **Recommended:** Fix any missing or incorrect entry when this item applies.
 - **Fix recipe:** Add or correct one present-tense, user-visible entry using the
   `CHANGELOG.md` conventions in `AGENTS.md`. Do this last. Commit:
   `chore: update CHANGELOG for #N`.

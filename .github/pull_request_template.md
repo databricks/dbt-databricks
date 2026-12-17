@@ -19,5 +19,5 @@ Resolves #
 
 - [ ] I have run this code in development and it appears to resolve the stated issue
 - [ ] This PR includes tests, or tests are not required/relevant for this PR
-- [ ] I have updated the `CHANGELOG.md` and added information about my change to the "dbt-databricks next" section.
+- [ ] I have updated `CHANGELOG.md` for the next release, or this PR only changes tests.
 - [ ] [Optional] I have run the `dbt-databricks-pr-ready` project skill for this PR and addressed its merge-readiness feedback
