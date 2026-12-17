@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Under the Hood
+
+- Verify view replacement even when Unity Catalog preserves column comments (test-only, no runtime impact) ([#1800](https://github.com/databricks/dbt-databricks/pull/1800))
+
 ## dbt-databricks 1.13.2 (Dec 17, 2026)
 
 ### Fixes
