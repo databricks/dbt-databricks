@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Fixes
+
+- Run `OPTIMIZE` on managed Iceberg tables with `liquid_clustered_by` when Predictive Optimization is disabled, and honor `skip_optimize` ([#1798](https://github.com/databricks/dbt-databricks/pull/1798))
+
 ## dbt-databricks 1.13.2 (TBD)
 
 ### Fixes

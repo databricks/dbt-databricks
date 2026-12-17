@@ -2,7 +2,11 @@ import pytest
 from dbt.tests import util
 
 from dbt.adapters.databricks.relation_configs.liquid_clustering import LiquidClusteringProcessor
-from tests.functional.adapter.fixtures import MaterializationV2Mixin, RerunSafeMixin
+from tests.functional.adapter.fixtures import (
+    ManagedIcebergMixin,
+    MaterializationV2Mixin,
+    RerunSafeMixin,
+)
 from tests.functional.adapter.liquid_clustering import fixtures
 
 
@@ -231,3 +235,24 @@ class TestIncrementalV2LiquidClusteringChange(RerunSafeMixin, MaterializationV2M
         util.write_file(fixtures.cluster_change_schema_updated, "models", "schema.yml")
         util.run_dbt(["run"])
         assert get_clustering_columns(project, "cluster_change") == ["msg", "color"]
+
+
+@pytest.mark.skip_profile("databricks_uc_cluster", "databricks_cluster")
+class TestManagedIcebergOptimize(ManagedIcebergMixin, RerunSafeMixin):
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"iceberg_liquid.sql": fixtures.managed_iceberg_liquid_sql}
+
+    @pytest.fixture(scope="class")
+    def relations_to_reset(self):
+        return ("iceberg_liquid",)
+
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_optimize_follows_predictive_optimization(self, project, enabled):
+        set_schema_predictive_optimization(project, enabled=enabled)
+        util.run_dbt(["run"])
+        details = project.run_sql("describe extended iceberg_liquid", fetch="all")
+        assert ("Provider", "iceberg") in [(row[0], row[1]) for row in details]
+        assert get_clustering_columns(project, "iceberg_liquid") == ["id"]
+        operations = get_history_operations(project, "iceberg_liquid")
+        assert ("OPTIMIZE" in operations) == (not enabled)
