@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Under the Hood
+
+- Keep managed Iceberg SQL and Python tests independent of schema defaults for variant shredding (test-only, no runtime impact) ([#1801](https://github.com/databricks/dbt-databricks/pull/1801))
+
 ## dbt-databricks 1.13.2 (Dec 17, 2026)
 
 ### Fixes
