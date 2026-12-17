@@ -1,6 +1,9 @@
 import base64
+import gc
 import json
+import logging
 import os
+import subprocess
 import sys
 from decimal import Decimal
 from typing import Any
@@ -21,6 +24,7 @@ from dbt.adapters.databricks.handle import (
     SqlUtils,
     _get_job_run_context,
 )
+from dbt.adapters.databricks.logging import pysql_handler, pysql_logger
 
 
 def _build_session_headers(
@@ -574,6 +578,130 @@ class TestDatabricksHandle:
         handle.close()
         cursor.close.assert_called_once()
         conn.close.assert_called_once()
+
+    @pytest.mark.parametrize("close_fails", [False, True])
+    def test_finalizer_closes_without_dbt_events(self, conn, cursor, close_fails):
+        def close_resource():
+            pysql_logger.critical("Connector cleanup")
+            if close_fails:
+                raise RuntimeError("Cleanup failed")
+
+        conn.cursor.return_value = cursor
+        conn.close.side_effect = close_resource
+        cursor.execute.return_value = cursor
+        cursor.close.side_effect = close_resource
+        handle = DatabricksHandle(conn, True)
+        wrapped_cursor = handle.execute("select 1")
+
+        with (
+            patch("dbt.adapters.databricks.handle.logger") as handle_logger,
+            patch("dbt.adapters.databricks.utils.logger") as utils_logger,
+            patch.object(pysql_handler, "logger") as connector_logger,
+        ):
+            del handle
+
+            cursor.close.assert_called_once()
+            conn.close.assert_called_once()
+            assert wrapped_cursor.open is False
+            assert not handle_logger.mock_calls
+            assert not utils_logger.mock_calls
+            assert not connector_logger.mock_calls
+
+            pysql_logger.critical("After cleanup")
+            connector_logger.critical.assert_called_once_with("After cleanup")
+
+    def test_cyclic_finalizer_suppresses_connector_dbt_events(self):
+        events: list[str] = []
+        session_logger = logging.getLogger("databricks.sql.session")
+
+        class CyclicConnection:
+            def close(self) -> None:
+                events.append("conn.close")
+
+            def __del__(self) -> None:
+                events.append("conn.__del__")
+                session_logger.error("Attempt to close session raised a local exception")
+
+        def build_cycle() -> None:
+            conn = CyclicConnection()
+            handle = DatabricksHandle(conn, True)  # type: ignore[arg-type]
+            cycle: list[Any] = [handle]
+            cycle.append(cycle)
+
+        gc_was_enabled = gc.isenabled()
+        gc.collect()
+        gc.disable()
+        try:
+            with (
+                patch("dbt.adapters.databricks.handle.logger") as handle_logger,
+                patch("dbt.adapters.databricks.utils.logger") as utils_logger,
+                patch.object(pysql_handler, "logger") as connector_logger,
+            ):
+                build_cycle()
+                gc.collect()
+
+                assert events[0] == "conn.__del__"
+                assert not handle_logger.mock_calls
+                assert not utils_logger.mock_calls
+                assert not connector_logger.mock_calls
+
+                pysql_logger.critical("After cyclic cleanup")
+                connector_logger.critical.assert_called_once_with("After cyclic cleanup")
+        finally:
+            if gc_was_enabled:
+                gc.enable()
+
+    def test_cyclic_finalizer_does_not_deadlock_strptime(self):
+        script = """
+import _strptime
+import gc
+import logging
+from datetime import datetime
+
+from dbt.adapters.databricks.handle import DatabricksHandle
+from dbt.adapters.databricks.logging import logger
+
+logger.debug("warm up")
+gc.collect()
+gc.disable()
+
+session_logger = logging.getLogger("databricks.sql.session")
+
+class CyclicConnection:
+    def close(self):
+        pass
+
+    def __del__(self):
+        session_logger.error("Attempt to close session raised a local exception")
+
+def build_cycle():
+    conn = CyclicConnection()
+    handle = DatabricksHandle(conn, True)
+    try:
+        raise RuntimeError("retained")
+    except RuntimeError as exc:
+        _ = (exc, handle)
+
+build_cycle()
+
+original = _strptime._getlang
+def collect():
+    _strptime._getlang = original
+    assert _strptime._cache_lock.locked()
+    gc.collect()
+    return original()
+
+_strptime._getlang = collect
+parsed = datetime.strptime("2026-12-17", "%Y-%m-%d")
+assert parsed.year == 2026
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
 
 
 class TestGetJobRunContext:
