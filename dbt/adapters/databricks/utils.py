@@ -89,6 +89,11 @@ def handle_missing_objects(exec: Callable[[], T], default: T) -> T:
         raise e
 
 
+def is_describe_section_boundary(col_name: Optional[str], data_type: Optional[str]) -> bool:
+    """Whether a DESCRIBE row ends the column list; a column may itself be named "#..."."""
+    return not col_name or (col_name.startswith("#") and not data_type)
+
+
 def quote(name: str) -> str:
     return f"`{name}`" if "`" not in name else name
 

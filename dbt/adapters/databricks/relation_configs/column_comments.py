@@ -8,6 +8,7 @@ from dbt.adapters.databricks.relation_configs.base import (
     DatabricksComponentConfig,
     DatabricksComponentProcessor,
 )
+from dbt.adapters.databricks.utils import is_describe_section_boundary
 
 
 class ColumnCommentsConfig(DatabricksComponentConfig):
@@ -45,7 +46,7 @@ class ColumnCommentsProcessor(DatabricksComponentProcessor[ColumnCommentsConfig]
         table = results["describe_extended"]
         comments = {}
         for row in table.rows:
-            if row["col_name"].startswith("#"):
+            if is_describe_section_boundary(row["col_name"], row.get("data_type")):
                 break
             comments[row["col_name"].lower()] = row["comment"] or ""
         return ColumnCommentsConfig(comments=comments)

@@ -23,6 +23,7 @@ Instead of magic version numbers, features are identified by clear names:
 - `REPLACE_ON` - Modern REPLACE ON syntax for incremental loads (DBR 17.1+)
 - `STREAMING_TABLE_JSON_METADATA` - Streaming table metadata support (DBR 17.1+)
 - `DESCRIBE_TABLE_EXTENDED_AS_JSON` - `DESCRIBE TABLE EXTENDED ... AS JSON` for relation metadata (DBR 17.3+)
+- `INSERT_BY_NAME_REPLACE_ON` - Name-based column matching in `INSERT ... REPLACE ON` statements (DBR 18.1+)
 - `INSERT_BY_NAME_REPLACE_WHERE` - Name-based column matching in `INSERT ... REPLACE WHERE` statements (DBR 18.0+)
 
 ### 🔧 Automatic Detection
@@ -80,6 +81,7 @@ The system automatically handles feature availability based on your compute:
 | `REPLACE_ON` | DBR 17.1 | ✅ | REPLACE ON syntax for incremental loads |
 | `STREAMING_TABLE_JSON_METADATA` | DBR 17.1 | ❌ | Streaming table metadata (coming soon) |
 | `DESCRIBE_TABLE_EXTENDED_AS_JSON` | DBR 17.3 | ✅ | `DESCRIBE TABLE EXTENDED ... AS JSON` for relation metadata |
+| `INSERT_BY_NAME_REPLACE_ON` | DBR 18.1 | ✅ | Name-based column matching in `INSERT ... REPLACE ON` |
 | `INSERT_BY_NAME_REPLACE_WHERE` | DBR 18.0 | ✅ | Name-based column matching in `INSERT ... REPLACE WHERE` |
 
 ## Multi-Compute Scenarios

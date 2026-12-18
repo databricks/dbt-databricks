@@ -35,6 +35,24 @@ class TestColumnCommentsProcessor:
         config = ColumnCommentsProcessor.from_relation_results(results)
         assert config == ColumnCommentsConfig(comments={"col_a": "Comment for col_a", "col_b": ""})
 
+    def test_from_relation_results__hash_named_column_before_sections(self):
+        results = {
+            "describe_extended": Table(
+                rows=[
+                    ["p", "int", None],
+                    ["#code", "string", "a code"],
+                    ["# Partition Information", "", ""],
+                    ["# col_name", "data_type", "comment"],
+                    ["p", "int", None],
+                    ["", "", ""],
+                    ["# Detailed Table Information", "", ""],
+                ],
+                column_names=["col_name", "data_type", "comment"],
+            )
+        }
+        config = ColumnCommentsProcessor.from_relation_results(results)
+        assert config == ColumnCommentsConfig(comments={"p": "", "#code": "a code"})
+
     def test_from_relation_config__no_persist(self):
         model = Mock()
         model.columns = {"col1": {"description": "test"}}

@@ -66,8 +66,13 @@
       {%- endif -%}
       {#-- Relation must be merged --#}
       {%- do process_schema_changes(on_schema_change, intermediate_relation, existing_relation) -%}
-      {{ process_config_changes(target_relation, existing_relation) }}
-      {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation) %}
+      {%- set existing_config = process_config_changes(target_relation, existing_relation) -%}
+      {%- set target_column_names = insert_overwrite_target_column_names(incremental_strategy, existing_config) -%}
+      {%- if target_column_names is none -%}
+        {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation) %}
+      {%- else -%}
+        {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation, target_column_names) %}
+      {%- endif -%}
       {%- if language == 'sql' -%}
         {#-- Check if build_sql is a list (multi-statement strategy) or a string (single statement) --#}
         {%- if build_sql is sequence and build_sql is not string -%}
@@ -158,6 +163,7 @@
       {%- endif -%}
       {#-- Relation must be merged --#}
       {%- set _configuration_changes = none -%}
+      {%- set _existing_config = none -%}
       {%- if config.get('incremental_apply_config_changes', True) | as_bool -%}
         {%- set model_config = adapter.get_config_from_model(config.model) -%}
         {%- set _existing_config = adapter.get_relation_config(existing_relation, model_config) -%}
@@ -174,6 +180,10 @@
               'unique_key': unique_key,
               'dest_columns': none,
               'incremental_predicates': incremental_predicates}) -%}
+      {%- set target_column_names = insert_overwrite_target_column_names(incremental_strategy, _existing_config) -%}
+      {%- if target_column_names is not none -%}
+        {%- do strategy_arg_dict.update({'databricks_target_column_names': target_column_names}) -%}
+      {%- endif -%}
       {%- set build_sql = strategy_sql_macro_func(strategy_arg_dict) -%}
       {%- if language == 'sql' -%}
         {#-- Check if build_sql is a list (multi-statement strategy) or a string (single statement) --#}
@@ -256,7 +266,7 @@
   {% endif %}
 {% endmacro %}
 
-{% macro get_build_sql(incremental_strategy, target_relation, intermediate_relation) %}
+{% macro get_build_sql(incremental_strategy, target_relation, intermediate_relation, target_column_names=none) %}
   {%- set unique_key = config.get('unique_key') -%}
   {%- set incremental_predicates = config.get('predicates') or config.get('incremental_predicates') -%}
   {%- set strategy_sql_macro_func = adapter.get_incremental_strategy_macro(context, incremental_strategy) -%}
@@ -266,10 +276,28 @@
           'unique_key': unique_key,
           'dest_columns': none,
           'incremental_predicates': incremental_predicates}) -%}
+  {%- if target_column_names is not none -%}
+    {%- do strategy_arg_dict.update({'databricks_target_column_names': target_column_names}) -%}
+  {%- endif -%}
   {% do return(strategy_sql_macro_func(strategy_arg_dict)) %}
 {% endmacro %}
 
+{#-- Target column names from the config diff's DESCRIBE, so a keyed BY NAME REPLACE ON insert_overwrite
+     with on_schema_change=ignore can skip its own. none keeps every other run on the legacy path. --#}
+{% macro insert_overwrite_target_column_names(incremental_strategy, existing_config) %}
+  {%- if incremental_strategy == 'insert_overwrite'
+        and (config.get('partition_by') or config.get('liquid_clustered_by'))
+        and (adapter.is_cluster() or adapter.behavior.use_replace_on_for_insert_overwrite)
+        and adapter.has_dbr_capability('insert_by_name_replace_on')
+        and incremental_validate_on_schema_change(config.get('on_schema_change'), default='ignore') == 'ignore'
+        and existing_config is not none and existing_config is not string -%}
+    {% do return(existing_config.config['column_comments'].comments.keys() | list) %}
+  {%- endif -%}
+  {% do return(none) %}
+{% endmacro %}
+
 {% macro process_config_changes(target_relation, existing_relation=none) %}
+  {% set existing_config = none %}
   {% set apply_config_changes = config.get('incremental_apply_config_changes', True) | as_bool %}
   {% if apply_config_changes %}
     {%- set model_config = adapter.get_config_from_model(config.model) -%}
@@ -277,4 +305,5 @@
     {%- set configuration_changes = model_config.get_changeset(existing_config) -%}
     {{ apply_config_changeset(target_relation, model, configuration_changes, existing_relation) }}
   {% endif %}
+  {% do return(existing_config) %}
 {% endmacro %}

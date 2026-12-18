@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from dbt.adapters.databricks.column import DatabricksColumn
 from tests.unit.macros.base import MacroTestBase
 
 
@@ -378,3 +379,240 @@ class TestInsertOverwriteMacros(MacroTestBase):
 
         self.assert_sql_equal(result, expected_sql)
         context["exceptions"].warn.assert_not_called()
+
+
+class TestInsertOverwriteByNameReplaceOn(MacroTestBase):
+    @pytest.fixture(scope="class")
+    def template_name(self) -> str:
+        return "strategies.sql"
+
+    @pytest.fixture(scope="class")
+    def macro_folders_to_load(self) -> list:
+        return ["macros/materializations/incremental"]
+
+    @pytest.fixture(scope="class")
+    def spark_template_names(self) -> list:
+        return ["adapters.sql"]
+
+    @pytest.fixture
+    def source_relation(self):
+        source = Mock()
+        source.__str__ = lambda self: "source_table"
+        return source
+
+    @pytest.fixture
+    def target_relation(self):
+        target = Mock()
+        target.__str__ = lambda self: "target_table"
+        return target
+
+    @pytest.fixture(autouse=True)
+    def setup(self, context, config, source_relation, target_relation):
+        def column(name):
+            col = Mock()
+            col.name = name
+            return col
+
+        columns = {
+            id(source_relation): [column("A"), column("p"), column("source_only")],
+            id(target_relation): [column("a"), column("p"), column("target_only")],
+        }
+        context["adapter"].get_columns_in_relation = Mock(side_effect=lambda r: columns[id(r)])
+        context["adapter"].is_cluster.return_value = False
+        context["adapter"].behavior.use_replace_on_for_insert_overwrite = True
+        context["adapter"].has_dbr_capability = Mock(return_value=True)
+        context["incremental_validate_on_schema_change"] = (
+            lambda on_schema_change, default: on_schema_change or default
+        )
+        config["partition_by"] = ["p"]
+
+    def test_ignore__projects_target_columns_by_name(
+        self, template, context, source_relation, target_relation
+    ):
+        result = self.run_macro_raw(
+            template, "get_insert_overwrite_sql", source_relation, target_relation
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
+            """,
+        )
+        assert context["adapter"].get_columns_in_relation.call_count == 2
+
+    def test_ignore__known_target_columns_skip_target_describe(
+        self, template, context, source_relation, target_relation
+    ):
+        result = self.run_macro_raw(
+            template,
+            "get_insert_overwrite_sql",
+            source_relation,
+            target_relation,
+            ["a", "p", "target_only"],
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
+            """,
+        )
+        context["adapter"].get_columns_in_relation.assert_called_once_with(source_relation)
+
+    @pytest.mark.parametrize("on_schema_change", ["sync_all_columns", "fail"])
+    def test_schema_synced__selects_star_without_describe(
+        self, template, context, config, source_relation, target_relation, on_schema_change
+    ):
+        config["on_schema_change"] = on_schema_change
+
+        result = self.run_macro_raw(
+            template, "get_insert_overwrite_sql", source_relation, target_relation
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select * from source_table) as s
+            """,
+        )
+        context["adapter"].get_columns_in_relation.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "on_schema_change,dest_columns",
+        [("append_new_columns", ["a", "p", "target_only"]), ("ignore", [])],
+    )
+    def test_unreusable_target_columns__describe_target(
+        self,
+        template,
+        context,
+        config,
+        source_relation,
+        target_relation,
+        on_schema_change,
+        dest_columns,
+    ):
+        config["on_schema_change"] = on_schema_change
+
+        result = self.run_macro_raw(
+            template, "get_insert_overwrite_sql", source_relation, target_relation, dest_columns
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
+            """,
+        )
+        assert context["adapter"].get_columns_in_relation.call_count == 2
+
+    @staticmethod
+    def _macro_from(package_name):
+        macro = Mock()
+        macro.macro.package_name = package_name
+        return macro
+
+    def test_incremental_sql__private_names_skip_target_describe(
+        self, template, context, source_relation, target_relation
+    ):
+        context["get_insert_overwrite_merge_sql"] = self._macro_from("dbt")
+        context["adapter"].dispatch = Mock(return_value=self._macro_from("dbt_databricks"))
+        arg_dict = {
+            "target_relation": target_relation,
+            "temp_relation": source_relation,
+            "dest_columns": None,
+            "incremental_predicates": None,
+            "databricks_target_column_names": ["a", "p", "target_only"],
+        }
+
+        result = self.run_macro_raw(
+            template, "databricks__get_incremental_insert_overwrite_sql", arg_dict
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
+            """,
+        )
+        context["adapter"].get_columns_in_relation.assert_called_once_with(source_relation)
+
+    def test_incremental_sql__project_merge_override_keeps_dispatch(
+        self, template, context, source_relation, target_relation
+    ):
+        override = self._macro_from("my_project")
+        override.return_value = "project override"
+        context["get_insert_overwrite_merge_sql"] = self._macro_from("dbt")
+        context["adapter"].dispatch = Mock(return_value=override)
+        context["get_insert_overwrite_merge_sql"].return_value = "dispatched merge"
+        arg_dict = {
+            "target_relation": target_relation,
+            "temp_relation": source_relation,
+            "dest_columns": None,
+            "incremental_predicates": None,
+            "databricks_target_column_names": ["a", "p", "target_only"],
+        }
+
+        result = self.run_macro_raw(
+            template, "databricks__get_incremental_insert_overwrite_sql", arg_dict
+        )
+
+        self.assert_sql_equal(result, "dispatched merge")
+        context["get_insert_overwrite_merge_sql"].assert_called_once_with(
+            target_relation, source_relation, None, None
+        )
+
+    def test_merge_sql__ignores_standard_dest_columns(
+        self, template, context, source_relation, target_relation
+    ):
+        dest_columns = [DatabricksColumn(column=name, dtype="string") for name in ("a", "p")]
+
+        result = self.run_macro_raw(
+            template,
+            "databricks__get_insert_overwrite_merge_sql",
+            target_relation,
+            source_relation,
+            dest_columns,
+            None,
+            None,
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
+            """,
+        )
+        assert context["adapter"].get_columns_in_relation.call_count == 2
+
+    def test_without_capability__keeps_positional_projection(
+        self, template, context, source_relation, target_relation
+    ):
+        context["adapter"].has_dbr_capability = Mock(
+            side_effect=lambda name: name != "insert_by_name_replace_on"
+        )
+
+        result = self.run_macro_raw(
+            template, "get_insert_overwrite_sql", source_relation, target_relation
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
+            """,
+        )

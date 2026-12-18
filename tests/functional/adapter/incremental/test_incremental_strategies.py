@@ -165,6 +165,76 @@ class TestInsertOverwriteChangeSchema(InsertOverwriteBase):
         util.check_relations_equal(project.adapter, ["overwrite_model", "overwrite_expected"])
 
 
+class TestInsertOverwriteChangeSchemaNoConfigChanges(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {
+            "models": {
+                "+incremental_strategy": "insert_overwrite",
+                "+partition_by": "id",
+                "+incremental_apply_config_changes": False,
+            },
+        }
+
+
+# Legacy INSERT OVERWRITE ... BY NAME rejects a source-only column; REPLACE ON drops it.
+@pytest.mark.skip_profile("databricks_cluster")
+class TestInsertOverwriteIgnoreAddedColumn(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {
+            "overwrite_model.sql": fixtures.update_schema_add_column_model,
+        }
+
+
+class TestInsertOverwriteAppendNewColumns(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {
+            "overwrite_model.sql": fixtures.update_schema_add_column_model,
+        }
+
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {
+            "models": {
+                "+incremental_strategy": "insert_overwrite",
+                "+partition_by": "id",
+                "+on_schema_change": "append_new_columns",
+            },
+        }
+
+    @pytest.fixture(scope="class")
+    def seeds(self):
+        return {
+            "overwrite_expected.csv": fixtures.upsert_expected_added_column,
+        }
+
+
+class TestInsertOverwriteHashNamedColumn:
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"hash_model.sql": fixtures.hash_named_column_model}
+
+    def test_incremental(self, project):
+        util.run_dbt(["run"])
+        util.run_dbt(["run"])
+        rows = project.run_sql("select p, v, `#code`, tail from {schema}.hash_model", fetch="all")
+        assert [tuple(row) for row in rows] == [(1, "changed", "X2", "Y2")]
+
+
+class TestInsertOverwriteChangeSchemaV2(TestInsertOverwriteIgnoreAddedColumn):
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {
+            "flags": {"use_materialization_v2": True},
+            "models": {
+                "+incremental_strategy": "insert_overwrite",
+                "+partition_by": "id",
+            },
+        }
+
+
 # Only runs under SQL warehouse profile, but overrides compute at model level
 @pytest.mark.skip_kernel  # overrides compute to a UC cluster; SEA/kernel is warehouse-only
 @pytest.mark.skip_profile("databricks_uc_cluster", "databricks_cluster")

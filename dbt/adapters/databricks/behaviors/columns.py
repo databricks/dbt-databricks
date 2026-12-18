@@ -6,7 +6,7 @@ from dbt_common.utils.dict import AttrDict
 
 from dbt.adapters.databricks.column import DatabricksColumn
 from dbt.adapters.databricks.relation import DatabricksRelation
-from dbt.adapters.databricks.utils import handle_missing_objects
+from dbt.adapters.databricks.utils import handle_missing_objects, is_describe_section_boundary
 
 
 class GetColumnsBehavior(ABC):
@@ -58,7 +58,7 @@ class GetColumnsByDescribe(GetColumnsBehavior):
         columns = []
 
         for row in rows:
-            if row["col_name"].startswith("#"):
+            if is_describe_section_boundary(row["col_name"], row.get("data_type")):
                 break
             columns.append(
                 DatabricksColumn(
