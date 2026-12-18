@@ -195,6 +195,18 @@ class TestInsertOverwriteAppendNewColumns(TestInsertOverwriteChangeSchema):
         }
 
 
+class TestInsertOverwriteHashNamedColumn:
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"hash_model.sql": fixtures.hash_named_column_model}
+
+    def test_incremental(self, project):
+        util.run_dbt(["run"])
+        util.run_dbt(["run"])
+        rows = project.run_sql("select p, v, `#code`, tail from {schema}.hash_model", fetch="all")
+        assert [tuple(row) for row in rows] == [(1, "changed", "X2", "Y2")]
+
+
 class TestInsertOverwriteChangeSchemaV2(TestInsertOverwriteChangeSchema):
     @pytest.fixture(scope="class")
     def project_config_update(self):

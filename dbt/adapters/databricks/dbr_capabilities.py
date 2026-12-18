@@ -61,10 +61,9 @@ class DBRCapabilities:
         DBRCapability.INSERT_BY_NAME: CapabilitySpec(
             min_version=(12, 2),
         ),
-        # BY NAME + REPLACE ON: verified on DBR 18.1; the 17.x floor is unverified, so match
-        # BY NAME + REPLACE WHERE.
+        # BY NAME + REPLACE ON: documented from DBR 18.1, one release after REPLACE WHERE.
         DBRCapability.INSERT_BY_NAME_REPLACE_ON: CapabilitySpec(
-            min_version=(18, 0),
+            min_version=(18, 1),
         ),
         # BY NAME + REPLACE WHERE: higher floor than plain insert_by_name; added in DBR 18.0
         # (SPARK-54803). See issue #1532.

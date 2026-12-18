@@ -45,7 +45,8 @@ class ColumnCommentsProcessor(DatabricksComponentProcessor[ColumnCommentsConfig]
         table = results["describe_extended"]
         comments = {}
         for row in table.rows:
-            if row["col_name"].startswith("#"):
+            # Section headings have no type; a column may itself be named "#...".
+            if not row["col_name"] or (row["col_name"].startswith("#") and not row["data_type"]):
                 break
             comments[row["col_name"].lower()] = row["comment"] or ""
         return ColumnCommentsConfig(comments=comments)

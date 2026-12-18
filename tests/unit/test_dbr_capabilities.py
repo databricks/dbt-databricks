@@ -189,20 +189,23 @@ class TestCapabilitySpecs:
         assert supported.has_capability(DBRCapability.DESCRIBE_TABLE_EXTENDED_AS_JSON)
 
     @pytest.mark.parametrize(
-        "capability",
-        [DBRCapability.INSERT_BY_NAME_REPLACE_WHERE, DBRCapability.INSERT_BY_NAME_REPLACE_ON],
+        "capability,floor",
+        [
+            (DBRCapability.INSERT_BY_NAME_REPLACE_WHERE, (18, 0)),
+            (DBRCapability.INSERT_BY_NAME_REPLACE_ON, (18, 1)),
+        ],
     )
-    def test_insert_by_name_replace_boundary(self, capability):
-        """BY NAME with REPLACE WHERE / REPLACE ON needs DBR 18.0+ clusters or SQL warehouses."""
+    def test_insert_by_name_replace_boundary(self, capability, floor):
+        """BY NAME with REPLACE WHERE / REPLACE ON needs its DBR floor or a SQL warehouse."""
         cluster_164 = DBRCapabilities(dbr_version=(16, 4), is_sql_warehouse=False)
         assert cluster_164.has_capability(DBRCapability.INSERT_BY_NAME)
         assert not cluster_164.has_capability(capability)
 
-        cluster_173 = DBRCapabilities(dbr_version=(17, 3), is_sql_warehouse=False)
-        assert not cluster_173.has_capability(capability)
+        below_floor = DBRCapabilities(dbr_version=(floor[0], floor[1] - 1), is_sql_warehouse=False)
+        assert not below_floor.has_capability(capability)
 
-        cluster_180 = DBRCapabilities(dbr_version=(18, 0), is_sql_warehouse=False)
-        assert cluster_180.has_capability(capability)
+        at_floor = DBRCapabilities(dbr_version=floor, is_sql_warehouse=False)
+        assert at_floor.has_capability(capability)
 
         warehouse = DBRCapabilities(is_sql_warehouse=True)
         assert warehouse.has_capability(capability)

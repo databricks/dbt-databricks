@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from dbt.adapters.databricks.column import DatabricksColumn
 from tests.unit.macros.base import MacroTestBase
 
 
@@ -512,6 +513,31 @@ class TestInsertOverwriteByNameReplaceOn(MacroTestBase):
             """,
         )
         assert context["adapter"].get_columns_in_relation.call_count == 2
+
+    def test_merge_sql__accepts_column_objects(
+        self, template, context, source_relation, target_relation
+    ):
+        dest_columns = [DatabricksColumn(column=name, dtype="string") for name in ("a", "p")]
+
+        result = self.run_macro_raw(
+            template,
+            "databricks__get_insert_overwrite_merge_sql",
+            target_relation,
+            source_relation,
+            dest_columns,
+            None,
+            None,
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p` from source_table) as s
+            """,
+        )
+        context["adapter"].get_columns_in_relation.assert_called_once_with(source_relation)
 
     def test_without_capability__keeps_positional_projection(
         self, template, context, source_relation, target_relation

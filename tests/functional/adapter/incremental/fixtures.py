@@ -472,6 +472,20 @@ select cast(3 as bigint) as id, 'new' as added
 {% endif %}
 """
 
+hash_named_column_model = """
+{{ config(
+    materialized = 'incremental',
+    incremental_strategy = 'insert_overwrite',
+    partition_by = 'p'
+) }}
+
+{% if is_incremental() %}
+select 1 as p, 'changed' as v, 'X2' as `#code`, 'Y2' as tail
+{% else %}
+select 1 as p, 'ok' as v, 'X' as `#code`, 'Y' as tail
+{% endif %}
+"""
+
 upsert_model = """
 {{ config(
     materialized = 'incremental',

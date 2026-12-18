@@ -26,14 +26,22 @@
 {% endmacro %}
 
 {% macro databricks__get_insert_overwrite_merge_sql(target, source, dest_columns, predicates, include_sql_header) %}
-    {{ return(get_insert_overwrite_sql(source, target, dest_columns)) }}
+    {%- if dest_columns is none -%}
+        {{ return(get_insert_overwrite_sql(source, target)) }}
+    {%- else -%}
+        {%- set dest_names = [] -%}
+        {%- for col in dest_columns -%}
+            {%- do dest_names.append(col if col is string else col.name) -%}
+        {%- endfor -%}
+        {{ return(get_insert_overwrite_sql(source, target, dest_names)) }}
+    {%- endif -%}
 {% endmacro %}
 
 {% macro get_insert_overwrite_sql(source_relation, target_relation, dest_columns=none) %}
     {%- if adapter.is_cluster() -%}
         {#-- Clusters: Check DBR capability for REPLACE ON (DBR 17.1+) --#}
         {%- if adapter.has_dbr_capability('replace_on') -%}
-            {{ get_insert_replace_on_sql(source_relation, target_relation, dest_columns) }}
+            {{ get_insert_replace_on_sql(source_relation, target_relation) if dest_columns is none else get_insert_replace_on_sql(source_relation, target_relation, dest_columns) }}
         {%- else -%}
             {%- if adapter.behavior.use_replace_on_for_insert_overwrite -%}
                 {{ exceptions.warn("insert_overwrite: use_replace_on_for_insert_overwrite is enabled but this cluster's DBR version does not support REPLACE ON (requires DBR 17.1+). Falling back to legacy INSERT OVERWRITE.") }}
@@ -46,7 +54,7 @@
         {%- endif -%}
     {%- else -%}
         {%- if adapter.behavior.use_replace_on_for_insert_overwrite -%}
-            {{ get_insert_replace_on_sql(source_relation, target_relation, dest_columns) }}
+            {{ get_insert_replace_on_sql(source_relation, target_relation) if dest_columns is none else get_insert_replace_on_sql(source_relation, target_relation, dest_columns) }}
         {%- else -%}
             {#-- Behavior flag disabled, use legacy DPO INSERT OVERWRITE --#}
             {%- set has_insert_by_name = adapter.has_dbr_capability('insert_by_name') -%}

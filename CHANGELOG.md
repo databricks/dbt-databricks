@@ -2,7 +2,7 @@
 
 ### Under the Hood
 
-- Issue fewer metadata queries per `insert_overwrite` model on SQL warehouses and DBR 18.0+ clusters, which shortens incremental runs ([#1804](https://github.com/databricks/dbt-databricks/pull/1804))
+- Issue fewer metadata queries per `insert_overwrite` model on SQL warehouses and DBR 18.1+ clusters, which shortens incremental runs ([#1804](https://github.com/databricks/dbt-databricks/pull/1804))
 
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 

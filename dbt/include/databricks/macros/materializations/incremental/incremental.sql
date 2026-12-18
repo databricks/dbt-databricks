@@ -67,7 +67,12 @@
       {#-- Relation must be merged --#}
       {%- do process_schema_changes(on_schema_change, intermediate_relation, existing_relation) -%}
       {%- set existing_config = process_config_changes(target_relation, existing_relation) -%}
-      {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation, insert_overwrite_dest_columns(incremental_strategy, existing_config)) %}
+      {%- set dest_columns = insert_overwrite_dest_columns(incremental_strategy, existing_config) -%}
+      {%- if dest_columns is none -%}
+        {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation) %}
+      {%- else -%}
+        {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation, dest_columns) %}
+      {%- endif -%}
       {%- if language == 'sql' -%}
         {#-- Check if build_sql is a list (multi-statement strategy) or a string (single statement) --#}
         {%- if build_sql is sequence and build_sql is not string -%}
@@ -270,10 +275,14 @@
   {% do return(strategy_sql_macro_func(strategy_arg_dict)) %}
 {% endmacro %}
 
-{#-- Target column names from the config diff's DESCRIBE, so insert_overwrite can skip its own. --#}
+{#-- Target column names from the config diff's DESCRIBE, so insert_overwrite can skip its own.
+     Only BY NAME with on_schema_change=ignore can use them; otherwise keep the legacy call shapes. --#}
 {% macro insert_overwrite_dest_columns(incremental_strategy, existing_config) %}
-  {%- if incremental_strategy == 'insert_overwrite' and existing_config is not none -%}
-    {% do return(existing_config.config['column_comments'].comments.keys() | reject('equalto', '') | list) %}
+  {%- if incremental_strategy == 'insert_overwrite'
+        and existing_config is not none
+        and adapter.has_dbr_capability('insert_by_name_replace_on')
+        and incremental_validate_on_schema_change(config.get('on_schema_change'), default='ignore') == 'ignore' -%}
+    {% do return(existing_config.config['column_comments'].comments.keys() | list) %}
   {%- endif -%}
   {% do return(none) %}
 {% endmacro %}
