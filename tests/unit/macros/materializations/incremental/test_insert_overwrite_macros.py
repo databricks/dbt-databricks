@@ -514,9 +514,17 @@ class TestInsertOverwriteByNameReplaceOn(MacroTestBase):
         )
         assert context["adapter"].get_columns_in_relation.call_count == 2
 
+    @staticmethod
+    def _macro_from(package_name):
+        macro = Mock()
+        macro.macro.package_name = package_name
+        return macro
+
     def test_incremental_sql__private_names_skip_target_describe(
         self, template, context, source_relation, target_relation
     ):
+        context["get_insert_overwrite_merge_sql"] = self._macro_from("dbt")
+        context["adapter"].dispatch = Mock(return_value=self._macro_from("dbt_databricks"))
         arg_dict = {
             "target_relation": target_relation,
             "temp_relation": source_relation,
@@ -538,6 +546,31 @@ class TestInsertOverwriteByNameReplaceOn(MacroTestBase):
             """,
         )
         context["adapter"].get_columns_in_relation.assert_called_once_with(source_relation)
+
+    def test_incremental_sql__project_merge_override_keeps_dispatch(
+        self, template, context, source_relation, target_relation
+    ):
+        override = self._macro_from("my_project")
+        override.return_value = "project override"
+        context["get_insert_overwrite_merge_sql"] = self._macro_from("dbt")
+        context["adapter"].dispatch = Mock(return_value=override)
+        context["get_insert_overwrite_merge_sql"].return_value = "dispatched merge"
+        arg_dict = {
+            "target_relation": target_relation,
+            "temp_relation": source_relation,
+            "dest_columns": None,
+            "incremental_predicates": None,
+            "databricks_target_column_names": ["a", "p", "target_only"],
+        }
+
+        result = self.run_macro_raw(
+            template, "databricks__get_incremental_insert_overwrite_sql", arg_dict
+        )
+
+        self.assert_sql_equal(result, "dispatched merge")
+        context["get_insert_overwrite_merge_sql"].assert_called_once_with(
+            target_relation, source_relation, None, None
+        )
 
     def test_merge_sql__ignores_standard_dest_columns(
         self, template, context, source_relation, target_relation

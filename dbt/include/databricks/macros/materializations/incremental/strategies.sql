@@ -27,7 +27,10 @@
 
 {% macro databricks__get_incremental_insert_overwrite_sql(arg_dict) %}
   {%- set target_column_names = arg_dict.get('databricks_target_column_names') -%}
-  {%- if target_column_names is none -%}
+  {#-- Reused names bypass get_insert_overwrite_merge_sql, so only use them when no project overrides it. --#}
+  {%- set stock_merge_sql = get_insert_overwrite_merge_sql.macro.package_name == 'dbt'
+        and adapter.dispatch('get_insert_overwrite_merge_sql', 'dbt').macro.package_name == 'dbt_databricks' -%}
+  {%- if target_column_names is none or not stock_merge_sql -%}
     {{ return(get_insert_overwrite_merge_sql(arg_dict["target_relation"], arg_dict["temp_relation"], arg_dict["dest_columns"], arg_dict["incremental_predicates"])) }}
   {%- else -%}
     {{ return(get_insert_overwrite_sql(arg_dict["temp_relation"], arg_dict["target_relation"], target_column_names)) }}

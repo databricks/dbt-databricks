@@ -179,8 +179,11 @@
               'temp_relation': temp_relation,
               'unique_key': unique_key,
               'dest_columns': none,
-              'incremental_predicates': incremental_predicates,
-              'databricks_target_column_names': insert_overwrite_target_column_names(incremental_strategy, _existing_config)}) -%}
+              'incremental_predicates': incremental_predicates}) -%}
+      {%- set target_column_names = insert_overwrite_target_column_names(incremental_strategy, _existing_config) -%}
+      {%- if target_column_names is not none -%}
+        {%- do strategy_arg_dict.update({'databricks_target_column_names': target_column_names}) -%}
+      {%- endif -%}
       {%- set build_sql = strategy_sql_macro_func(strategy_arg_dict) -%}
       {%- if language == 'sql' -%}
         {#-- Check if build_sql is a list (multi-statement strategy) or a string (single statement) --#}
@@ -272,8 +275,10 @@
           'temp_relation': intermediate_relation,
           'unique_key': unique_key,
           'dest_columns': none,
-          'incremental_predicates': incremental_predicates,
-          'databricks_target_column_names': target_column_names}) -%}
+          'incremental_predicates': incremental_predicates}) -%}
+  {%- if target_column_names is not none -%}
+    {%- do strategy_arg_dict.update({'databricks_target_column_names': target_column_names}) -%}
+  {%- endif -%}
   {% do return(strategy_sql_macro_func(strategy_arg_dict)) %}
 {% endmacro %}
 
