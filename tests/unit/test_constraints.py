@@ -100,13 +100,19 @@ class TestPrimaryKeyConstraint:
 
     def test_primary_key_constraint_render__no_expression(self):
         constraint = PrimaryKeyConstraint(type=ConstraintType.primary_key, columns=["id"])
-        assert constraint.render() == "PRIMARY KEY (id)"
+        assert constraint.render() == "PRIMARY KEY (`id`)"
 
     def test_primary_key_constraint_render__with_expression(self):
         constraint = PrimaryKeyConstraint(
             type=ConstraintType.primary_key, columns=["id", "other"], expression="DEFERRABLE"
         )
-        assert constraint.render() == "PRIMARY KEY (id, other) DEFERRABLE"
+        assert constraint.render() == "PRIMARY KEY (`id`, `other`) DEFERRABLE"
+
+    def test_primary_key_constraint_render__quotes_columns(self):
+        constraint = PrimaryKeyConstraint(
+            type=ConstraintType.primary_key, name="pk_child", columns=["Item Id", "`Ts`"]
+        )
+        assert constraint.render() == "CONSTRAINT pk_child PRIMARY KEY (`Item Id`, `Ts`)"
 
 
 class TestForeignKeyConstraint:
@@ -130,7 +136,7 @@ class TestForeignKeyConstraint:
             to="other_table",
             to_columns=["other_id"],
         )
-        assert constraint.render() == "FOREIGN KEY (id) REFERENCES other_table (other_id)"
+        assert constraint.render() == "FOREIGN KEY (`id`) REFERENCES other_table (`other_id`)"
 
     def test_foreign_key_constraint_render__with_expression(self):
         constraint = ForeignKeyConstraint(
@@ -140,7 +146,20 @@ class TestForeignKeyConstraint:
         )
         assert (
             constraint.render()
-            == "FOREIGN KEY (id, other) REFERENCES other_table (other_id) DEFERRABLE"
+            == "FOREIGN KEY (`id`, `other`) REFERENCES other_table (other_id) DEFERRABLE"
+        )
+
+    def test_foreign_key_constraint_render__quotes_columns(self):
+        constraint = ForeignKeyConstraint(
+            type=ConstraintType.foreign_key,
+            name="fk_child_parent",
+            columns=["Parent Id"],
+            to="`cat`.`sch`.`parent`",
+            to_columns=["Id", "`Other Id`"],
+        )
+        assert constraint.render() == (
+            "CONSTRAINT fk_child_parent FOREIGN KEY (`Parent Id`) "
+            "REFERENCES `cat`.`sch`.`parent` (`Id`, `Other Id`)"
         )
 
 

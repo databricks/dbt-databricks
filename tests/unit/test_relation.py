@@ -422,7 +422,7 @@ class TestConstraints:
         expected_pk_name = synthesize_constraint_name(pk_constraint, relation.identifier)
         assert (
             relation.render_constraints_for_create()
-            == f"a > 1, CONSTRAINT {expected_pk_name} PRIMARY KEY (a)"
+            == f"a > 1, CONSTRAINT {expected_pk_name} PRIMARY KEY (`a`)"
         )
 
 
@@ -576,7 +576,7 @@ class TestRenderConstraintsForCreate:
         pk = PrimaryKeyConstraint(type=ConstraintType.primary_key, columns=["id"])
         rel = DatabricksRelation.create(identifier="mv", type="materialized_view")
 
-        assert rel.enrich([pk]).render_constraints_for_create() == "PRIMARY KEY (id)"
+        assert rel.enrich([pk]).render_constraints_for_create() == "PRIMARY KEY (`id`)"
 
 
 class TestDatabricksRenderLimited:
