@@ -142,7 +142,7 @@ class TestInsertOverwriteChangeSchema(InsertOverwriteBase):
     @pytest.fixture(scope="class")
     def models(self):
         return {
-            "overwrite_model.sql": fixtures.update_schema_add_column_model,
+            "overwrite_model.sql": fixtures.update_schema_model,
         }
 
     @pytest.fixture(scope="class")
@@ -177,7 +177,23 @@ class TestInsertOverwriteChangeSchemaNoConfigChanges(TestInsertOverwriteChangeSc
         }
 
 
+# Legacy INSERT OVERWRITE ... BY NAME rejects a source-only column; REPLACE ON drops it.
+@pytest.mark.skip_profile("databricks_cluster")
+class TestInsertOverwriteIgnoreAddedColumn(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {
+            "overwrite_model.sql": fixtures.update_schema_add_column_model,
+        }
+
+
 class TestInsertOverwriteAppendNewColumns(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {
+            "overwrite_model.sql": fixtures.update_schema_add_column_model,
+        }
+
     @pytest.fixture(scope="class")
     def project_config_update(self):
         return {
@@ -207,7 +223,7 @@ class TestInsertOverwriteHashNamedColumn:
         assert [tuple(row) for row in rows] == [(1, "changed", "X2", "Y2")]
 
 
-class TestInsertOverwriteChangeSchemaV2(TestInsertOverwriteChangeSchema):
+class TestInsertOverwriteChangeSchemaV2(TestInsertOverwriteIgnoreAddedColumn):
     @pytest.fixture(scope="class")
     def project_config_update(self):
         return {

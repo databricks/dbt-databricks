@@ -1,6 +1,9 @@
+import pytest
+
 import dbt.adapters.databricks.utils as databricks_utils
 from dbt.adapters.databricks.utils import (
     is_cluster_http_path,
+    is_describe_section_boundary,
     quote,
     redact_credentials,
     remove_ansi,
@@ -215,3 +218,18 @@ class TestDatabricksUtils:
 
     def test_is_cluster_http_path_without_cluster_id_and_with_warehouses(self):
         assert is_cluster_http_path("/sql/1.0/warehouses/abc", None) is False
+
+
+@pytest.mark.parametrize(
+    "col_name,data_type,expected",
+    [
+        ("#code", "string", False),
+        ("id", "bigint", False),
+        ("# Partition Information", "", True),
+        ("# Detailed Table Information", None, True),
+        ("", "", True),
+        (None, None, True),
+    ],
+)
+def test_is_describe_section_boundary(col_name, data_type, expected):
+    assert is_describe_section_boundary(col_name, data_type) is expected

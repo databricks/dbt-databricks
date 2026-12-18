@@ -514,7 +514,32 @@ class TestInsertOverwriteByNameReplaceOn(MacroTestBase):
         )
         assert context["adapter"].get_columns_in_relation.call_count == 2
 
-    def test_merge_sql__accepts_column_objects(
+    def test_incremental_sql__private_names_skip_target_describe(
+        self, template, context, source_relation, target_relation
+    ):
+        arg_dict = {
+            "target_relation": target_relation,
+            "temp_relation": source_relation,
+            "dest_columns": None,
+            "incremental_predicates": None,
+            "databricks_target_column_names": ["a", "p", "target_only"],
+        }
+
+        result = self.run_macro_raw(
+            template, "databricks__get_incremental_insert_overwrite_sql", arg_dict
+        )
+
+        self.assert_sql_equal(
+            result,
+            """
+            insert into table target_table as t by name
+            replace on (t.`p` <=> s.`p`)
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
+            """,
+        )
+        context["adapter"].get_columns_in_relation.assert_called_once_with(source_relation)
+
+    def test_merge_sql__ignores_standard_dest_columns(
         self, template, context, source_relation, target_relation
     ):
         dest_columns = [DatabricksColumn(column=name, dtype="string") for name in ("a", "p")]
@@ -534,10 +559,10 @@ class TestInsertOverwriteByNameReplaceOn(MacroTestBase):
             """
             insert into table target_table as t by name
             replace on (t.`p` <=> s.`p`)
-            (select `A`, `p` from source_table) as s
+            (select `A`, `p`, NULL as `target_only` from source_table) as s
             """,
         )
-        context["adapter"].get_columns_in_relation.assert_called_once_with(source_relation)
+        assert context["adapter"].get_columns_in_relation.call_count == 2
 
     def test_without_capability__keeps_positional_projection(
         self, template, context, source_relation, target_relation

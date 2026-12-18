@@ -25,16 +25,17 @@
 
 {% endmacro %}
 
+{% macro databricks__get_incremental_insert_overwrite_sql(arg_dict) %}
+  {%- set target_column_names = arg_dict.get('databricks_target_column_names') -%}
+  {%- if target_column_names is none -%}
+    {{ return(get_insert_overwrite_merge_sql(arg_dict["target_relation"], arg_dict["temp_relation"], arg_dict["dest_columns"], arg_dict["incremental_predicates"])) }}
+  {%- else -%}
+    {{ return(get_insert_overwrite_sql(arg_dict["temp_relation"], arg_dict["target_relation"], target_column_names)) }}
+  {%- endif -%}
+{% endmacro %}
+
 {% macro databricks__get_insert_overwrite_merge_sql(target, source, dest_columns, predicates, include_sql_header) %}
-    {%- if dest_columns is none -%}
-        {{ return(get_insert_overwrite_sql(source, target)) }}
-    {%- else -%}
-        {%- set dest_names = [] -%}
-        {%- for col in dest_columns -%}
-            {%- do dest_names.append(col if col is string else col.name) -%}
-        {%- endfor -%}
-        {{ return(get_insert_overwrite_sql(source, target, dest_names)) }}
-    {%- endif -%}
+    {{ return(get_insert_overwrite_sql(source, target)) }}
 {% endmacro %}
 
 {% macro get_insert_overwrite_sql(source_relation, target_relation, dest_columns=none) %}
