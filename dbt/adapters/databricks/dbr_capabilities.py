@@ -17,6 +17,7 @@ class DBRCapability(Enum):
     DESCRIBE_TABLE_EXTENDED_AS_JSON = "describe_table_extended_as_json"
     ICEBERG = "iceberg"
     INSERT_BY_NAME = "insert_by_name"
+    INSERT_BY_NAME_REPLACE_ON = "insert_by_name_replace_on"
     INSERT_BY_NAME_REPLACE_WHERE = "insert_by_name_replace_where"
     JSON_COLUMN_METADATA = "json_column_metadata"
     REPLACE_ON = "replace_on"
@@ -59,6 +60,11 @@ class DBRCapabilities:
         ),
         DBRCapability.INSERT_BY_NAME: CapabilitySpec(
             min_version=(12, 2),
+        ),
+        # BY NAME + REPLACE ON: verified on DBR 18.1; the 17.x floor is unverified, so match
+        # BY NAME + REPLACE WHERE.
+        DBRCapability.INSERT_BY_NAME_REPLACE_ON: CapabilitySpec(
+            min_version=(18, 0),
         ),
         # BY NAME + REPLACE WHERE: higher floor than plain insert_by_name; added in DBR 18.0
         # (SPARK-54803). See issue #1532.

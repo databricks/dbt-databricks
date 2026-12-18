@@ -2,6 +2,8 @@
 Unit tests for the DBR capability system.
 """
 
+import pytest
+
 from dbt.adapters.databricks.dbr_capabilities import (
     CapabilitySpec,
     DBRCapabilities,
@@ -186,20 +188,24 @@ class TestCapabilitySpecs:
         supported = DBRCapabilities(dbr_version=(17, 3))
         assert supported.has_capability(DBRCapability.DESCRIBE_TABLE_EXTENDED_AS_JSON)
 
-    def test_insert_by_name_replace_where_boundary(self):
-        """INSERT_BY_NAME_REPLACE_WHERE is available on DBR 18.0+ clusters and SQL warehouses."""
+    @pytest.mark.parametrize(
+        "capability",
+        [DBRCapability.INSERT_BY_NAME_REPLACE_WHERE, DBRCapability.INSERT_BY_NAME_REPLACE_ON],
+    )
+    def test_insert_by_name_replace_boundary(self, capability):
+        """BY NAME with REPLACE WHERE / REPLACE ON needs DBR 18.0+ clusters or SQL warehouses."""
         cluster_164 = DBRCapabilities(dbr_version=(16, 4), is_sql_warehouse=False)
         assert cluster_164.has_capability(DBRCapability.INSERT_BY_NAME)
-        assert not cluster_164.has_capability(DBRCapability.INSERT_BY_NAME_REPLACE_WHERE)
+        assert not cluster_164.has_capability(capability)
 
         cluster_173 = DBRCapabilities(dbr_version=(17, 3), is_sql_warehouse=False)
-        assert not cluster_173.has_capability(DBRCapability.INSERT_BY_NAME_REPLACE_WHERE)
+        assert not cluster_173.has_capability(capability)
 
         cluster_180 = DBRCapabilities(dbr_version=(18, 0), is_sql_warehouse=False)
-        assert cluster_180.has_capability(DBRCapability.INSERT_BY_NAME_REPLACE_WHERE)
+        assert cluster_180.has_capability(capability)
 
         warehouse = DBRCapabilities(is_sql_warehouse=True)
-        assert warehouse.has_capability(DBRCapability.INSERT_BY_NAME_REPLACE_WHERE)
+        assert warehouse.has_capability(capability)
 
     def test_sql_warehouse_support_flags(self):
         """Test that SQL warehouse support is correctly specified."""

@@ -26,14 +26,14 @@
 {% endmacro %}
 
 {% macro databricks__get_insert_overwrite_merge_sql(target, source, dest_columns, predicates, include_sql_header) %}
-    {{ return(get_insert_overwrite_sql(source, target)) }}
+    {{ return(get_insert_overwrite_sql(source, target, dest_columns)) }}
 {% endmacro %}
 
-{% macro get_insert_overwrite_sql(source_relation, target_relation) %}
+{% macro get_insert_overwrite_sql(source_relation, target_relation, dest_columns=none) %}
     {%- if adapter.is_cluster() -%}
         {#-- Clusters: Check DBR capability for REPLACE ON (DBR 17.1+) --#}
         {%- if adapter.has_dbr_capability('replace_on') -%}
-            {{ get_insert_replace_on_sql(source_relation, target_relation) }}
+            {{ get_insert_replace_on_sql(source_relation, target_relation, dest_columns) }}
         {%- else -%}
             {%- if adapter.behavior.use_replace_on_for_insert_overwrite -%}
                 {{ exceptions.warn("insert_overwrite: use_replace_on_for_insert_overwrite is enabled but this cluster's DBR version does not support REPLACE ON (requires DBR 17.1+). Falling back to legacy INSERT OVERWRITE.") }}
@@ -46,7 +46,7 @@
         {%- endif -%}
     {%- else -%}
         {%- if adapter.behavior.use_replace_on_for_insert_overwrite -%}
-            {{ get_insert_replace_on_sql(source_relation, target_relation) }}
+            {{ get_insert_replace_on_sql(source_relation, target_relation, dest_columns) }}
         {%- else -%}
             {#-- Behavior flag disabled, use legacy DPO INSERT OVERWRITE --#}
             {%- set has_insert_by_name = adapter.has_dbr_capability('insert_by_name') -%}
@@ -71,7 +71,7 @@
     {%- endif -%}
 {% endmacro %}
 
-{% macro get_insert_replace_on_sql(source_relation, target_relation) %}
+{% macro get_insert_replace_on_sql(source_relation, target_relation, dest_columns=none) %}
     {%- set partition_by = config.get('partition_by') -%}
     {%- set liquid_clustered_by = config.get('liquid_clustered_by') -%}
     {%- set replace_columns = [] -%}
@@ -86,25 +86,31 @@
             {%- do replace_conditions.append('t.' ~ adapter.quote(col) ~ ' <=> s.' ~ adapter.quote(col)) -%}
         {%- endfor -%}
         {%- set replace_conditions_csv = replace_conditions | join(' AND ') -%}
-        {%- set source_columns = adapter.get_columns_in_relation(source_relation) | map(attribute="name") | list -%}
-        {%- set dest_columns = adapter.get_columns_in_relation(target_relation) | map(attribute="name") | list -%}
-        {%- set source_cols_lower = source_columns | map('lower') | list -%}
-        {%- set select_columns = [] -%}
-        {%- for dest_col in dest_columns -%}
-            {%- set dest_col_lower = dest_col | lower -%}
-            {%- set matched_col = namespace(value=none) -%}
-            {%- for src_col in source_columns -%}
-                {%- if src_col | lower == dest_col_lower and matched_col.value is none -%}
-                    {%- set matched_col.value = src_col -%}
+        {%- set by_name = adapter.has_dbr_capability('insert_by_name_replace_on') -%}
+        {%- set on_schema_change = incremental_validate_on_schema_change(config.get('on_schema_change'), default='ignore') if by_name else none -%}
+        {%- if by_name and on_schema_change in ['sync_all_columns', 'fail'] -%}
+            {#-- Schema sync already made the source and target columns identical. --#}
+            {%- set select_columns = ['*'] -%}
+        {%- else -%}
+            {#-- Names read earlier are only current under ignore, and only BY NAME tolerates their order. --#}
+            {%- if not (by_name and on_schema_change == 'ignore' and dest_columns) -%}
+                {%- set dest_columns = adapter.get_columns_in_relation(target_relation) | map(attribute="name") | list -%}
+            {%- endif -%}
+            {%- set source_columns_by_lower = {} -%}
+            {%- for src_col in adapter.get_columns_in_relation(source_relation) | map(attribute="name") -%}
+                {%- do source_columns_by_lower.update({src_col | lower: src_col}) -%}
+            {%- endfor -%}
+            {%- set select_columns = [] -%}
+            {%- for dest_col in dest_columns -%}
+                {%- if dest_col | lower in source_columns_by_lower -%}
+                    {%- do select_columns.append(adapter.quote(source_columns_by_lower[dest_col | lower])) -%}
+                {%- else -%}
+                    {%- do select_columns.append('NULL as ' ~ adapter.quote(dest_col)) -%}
                 {%- endif -%}
             {%- endfor -%}
-            {%- if matched_col.value is not none -%}
-                {%- do select_columns.append(adapter.quote(matched_col.value)) -%}
-            {%- else -%}
-                {%- do select_columns.append('NULL as ' ~ adapter.quote(dest_col)) -%}
-            {%- endif -%}
-        {%- endfor -%}
+        {%- endif -%}
         insert into table {{ target_relation }} AS t
+        {%- if by_name %} by name{% endif %}
         replace on ({{ replace_conditions_csv }})
         (select {{ select_columns | join(', ') }} from {{ source_relation }}) AS s
     {%- else -%}

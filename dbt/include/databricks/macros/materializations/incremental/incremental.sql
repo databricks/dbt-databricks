@@ -66,8 +66,8 @@
       {%- endif -%}
       {#-- Relation must be merged --#}
       {%- do process_schema_changes(on_schema_change, intermediate_relation, existing_relation) -%}
-      {{ process_config_changes(target_relation, existing_relation) }}
-      {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation) %}
+      {%- set existing_config = process_config_changes(target_relation, existing_relation) -%}
+      {% set build_sql = get_build_sql(incremental_strategy, target_relation, intermediate_relation, insert_overwrite_dest_columns(incremental_strategy, existing_config)) %}
       {%- if language == 'sql' -%}
         {#-- Check if build_sql is a list (multi-statement strategy) or a string (single statement) --#}
         {%- if build_sql is sequence and build_sql is not string -%}
@@ -158,6 +158,7 @@
       {%- endif -%}
       {#-- Relation must be merged --#}
       {%- set _configuration_changes = none -%}
+      {%- set _existing_config = none -%}
       {%- if config.get('incremental_apply_config_changes', True) | as_bool -%}
         {%- set model_config = adapter.get_config_from_model(config.model) -%}
         {%- set _existing_config = adapter.get_relation_config(existing_relation, model_config) -%}
@@ -172,7 +173,7 @@
               'target_relation': target_relation,
               'temp_relation': temp_relation,
               'unique_key': unique_key,
-              'dest_columns': none,
+              'dest_columns': insert_overwrite_dest_columns(incremental_strategy, _existing_config),
               'incremental_predicates': incremental_predicates}) -%}
       {%- set build_sql = strategy_sql_macro_func(strategy_arg_dict) -%}
       {%- if language == 'sql' -%}
@@ -256,7 +257,7 @@
   {% endif %}
 {% endmacro %}
 
-{% macro get_build_sql(incremental_strategy, target_relation, intermediate_relation) %}
+{% macro get_build_sql(incremental_strategy, target_relation, intermediate_relation, dest_columns=none) %}
   {%- set unique_key = config.get('unique_key') -%}
   {%- set incremental_predicates = config.get('predicates') or config.get('incremental_predicates') -%}
   {%- set strategy_sql_macro_func = adapter.get_incremental_strategy_macro(context, incremental_strategy) -%}
@@ -264,12 +265,21 @@
           'target_relation': target_relation,
           'temp_relation': intermediate_relation,
           'unique_key': unique_key,
-          'dest_columns': none,
+          'dest_columns': dest_columns,
           'incremental_predicates': incremental_predicates}) -%}
   {% do return(strategy_sql_macro_func(strategy_arg_dict)) %}
 {% endmacro %}
 
+{#-- Target column names from the config diff's DESCRIBE, so insert_overwrite can skip its own. --#}
+{% macro insert_overwrite_dest_columns(incremental_strategy, existing_config) %}
+  {%- if incremental_strategy == 'insert_overwrite' and existing_config is not none -%}
+    {% do return(existing_config.config['column_comments'].comments.keys() | reject('equalto', '') | list) %}
+  {%- endif -%}
+  {% do return(none) %}
+{% endmacro %}
+
 {% macro process_config_changes(target_relation, existing_relation=none) %}
+  {% set existing_config = none %}
   {% set apply_config_changes = config.get('incremental_apply_config_changes', True) | as_bool %}
   {% if apply_config_changes %}
     {%- set model_config = adapter.get_config_from_model(config.model) -%}
@@ -277,4 +287,5 @@
     {%- set configuration_changes = model_config.get_changeset(existing_config) -%}
     {{ apply_config_changeset(target_relation, model, configuration_changes, existing_relation) }}
   {% endif %}
+  {% do return(existing_config) %}
 {% endmacro %}

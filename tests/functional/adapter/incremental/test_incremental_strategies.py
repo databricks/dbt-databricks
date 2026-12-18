@@ -142,7 +142,7 @@ class TestInsertOverwriteChangeSchema(InsertOverwriteBase):
     @pytest.fixture(scope="class")
     def models(self):
         return {
-            "overwrite_model.sql": fixtures.update_schema_model,
+            "overwrite_model.sql": fixtures.update_schema_add_column_model,
         }
 
     @pytest.fixture(scope="class")
@@ -163,6 +163,48 @@ class TestInsertOverwriteChangeSchema(InsertOverwriteBase):
     def test_incremental(self, project):
         self.seed_and_run_twice()
         util.check_relations_equal(project.adapter, ["overwrite_model", "overwrite_expected"])
+
+
+class TestInsertOverwriteChangeSchemaNoConfigChanges(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {
+            "models": {
+                "+incremental_strategy": "insert_overwrite",
+                "+partition_by": "id",
+                "+incremental_apply_config_changes": False,
+            },
+        }
+
+
+class TestInsertOverwriteAppendNewColumns(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {
+            "models": {
+                "+incremental_strategy": "insert_overwrite",
+                "+partition_by": "id",
+                "+on_schema_change": "append_new_columns",
+            },
+        }
+
+    @pytest.fixture(scope="class")
+    def seeds(self):
+        return {
+            "overwrite_expected.csv": fixtures.upsert_expected_added_column,
+        }
+
+
+class TestInsertOverwriteChangeSchemaV2(TestInsertOverwriteChangeSchema):
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {
+            "flags": {"use_materialization_v2": True},
+            "models": {
+                "+incremental_strategy": "insert_overwrite",
+                "+partition_by": "id",
+            },
+        }
 
 
 # Only runs under SQL warehouse profile, but overrides compute at model level

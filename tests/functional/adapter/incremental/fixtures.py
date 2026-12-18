@@ -319,6 +319,12 @@ upsert_expected_no_msg = """id,msg
 3,null
 """
 
+upsert_expected_added_column = """id,msg,added
+1,hello,
+2,,new
+3,,new
+"""
+
 upsert_expected = """id,msg
 1,hello
 2,yo
@@ -440,6 +446,28 @@ select cast(2 as bigint) as id, 'goodbye' as msg
 select cast(2 as bigint) as id
 union all
 select cast(3 as bigint) as id
+
+{% endif %}
+"""
+
+update_schema_add_column_model = """
+{{ config(
+    materialized = 'incremental'
+) }}
+
+{% if not is_incremental() %}
+
+select cast(1 as bigint) as id, 'hello' as msg
+
+union all
+
+select cast(2 as bigint) as id, 'goodbye' as msg
+
+{% else %}
+
+select cast(2 as bigint) as id, 'new' as added
+union all
+select cast(3 as bigint) as id, 'new' as added
 
 {% endif %}
 """
