@@ -1,4 +1,4 @@
-## dbt-databricks 1.13.2 (Dec 17, 2026)
+## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes
 

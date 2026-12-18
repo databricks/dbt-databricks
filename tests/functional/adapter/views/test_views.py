@@ -707,32 +707,42 @@ class TestViewLifecycleIgnoresMaterializationFlag(RerunSafeMixin):
         }
 
     @pytest.fixture(scope="class")
+    def macros(self):
+        return {"replace_view_override.sql": fixtures.replace_view_override_sql}
+
+    @pytest.fixture(scope="class")
     def relations_to_reset(self):
         return ("altered_view", "replaced_view")
 
     def test_alter_opt_in_selects_the_path(self, project):
         util.run_dbt(["seed"])
         util.run_dbt(["run"])
-        for name in ("altered_view", "replaced_view"):
-            relation = util.relation_from_name(project.adapter, name)
-            with util.get_connection(project.adapter):
-                comment_sql = project.adapter.execute_macro(
-                    "comment_on_column_sql",
-                    kwargs={
-                        "column_path": f"{relation.render()}.id",
-                        "escaped_comment": "external comment",
-                    },
-                )
-            project.run_sql(comment_sql)
+        relation = util.relation_from_name(project.adapter, "altered_view")
+        with util.get_connection(project.adapter):
+            comment_sql = project.adapter.execute_macro(
+                "comment_on_column_sql",
+                kwargs={
+                    "column_path": f"{relation.render()}.id",
+                    "escaped_comment": "external comment",
+                },
+            )
+        project.run_sql(comment_sql)
 
         util.run_dbt(["run"])
 
-        for name, comment in (("altered_view", "external comment"), ("replaced_view", None)):
+        for name in ("altered_view", "replaced_view"):
             columns = project.run_sql(f"describe {{database}}.{{schema}}.{name}", fetch="all")
-            assert [(column.col_name, column.comment) for column in columns] == [
-                ("id", comment),
-                ("msg", None),
-            ]
+            if name == "altered_view":
+                assert [(column.col_name, column.comment) for column in columns] == [
+                    ("id", "external comment"),
+                    ("msg", None),
+                ]
+            else:
+                assert [column.col_name for column in columns] == [
+                    "id",
+                    "msg",
+                    "replacement_marker",
+                ]
             grants = project.run_sql(
                 "select grantee, privilege_type from {database}.information_schema.table_privileges"
                 f" where table_schema = '{{schema}}' and table_name = '{name}'"

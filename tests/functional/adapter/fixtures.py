@@ -77,7 +77,17 @@ class MaterializationV2Mixin:
 class ManagedIcebergMixin:
     @pytest.fixture(scope="class")
     def project_config_update(self):
-        return {"flags": {"use_managed_iceberg": True}}
+        # UC sets defaults asynchronously. Python writes before applying table properties.
+        return {
+            "flags": {"use_managed_iceberg": True},
+            "models": {
+                "+pre-hook": (
+                    "ALTER SCHEMA {{ target.database }}.{{ target.schema }} SET DBPROPERTIES ("
+                    "'unity.catalog.managed.iceberg.defaults.delta.enableVariantShredding'"
+                    " = 'false')"
+                )
+            },
+        }
 
 
 class RequiresDescribeAsJsonCapabilityMixin:
