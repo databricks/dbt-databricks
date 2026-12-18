@@ -93,6 +93,16 @@ altered_view_sql = """
 select id from {{ ref('seed') }};
 """
 
+schema_mode_view_sql = """
+{{ config(materialized='view', schema_mode='evolution') }}
+select * from {{ ref('seed') }}
+"""
+
+altered_schema_mode_view_sql = """
+{{ config(materialized='view', schema_mode='evolution') }}
+select id from {{ ref('seed') }}
+"""
+
 
 view_without_tags_sql = """
 {{ config(materialized='view') }}

@@ -11,6 +11,7 @@ from dbt.adapters.databricks.relation_configs.column_comments import ColumnComme
 from dbt.adapters.databricks.relation_configs.column_tags import ColumnTagsProcessor
 from dbt.adapters.databricks.relation_configs.comment import CommentProcessor
 from dbt.adapters.databricks.relation_configs.query import QueryConfig, QueryProcessor
+from dbt.adapters.databricks.relation_configs.schema_mode import SchemaModeProcessor
 from dbt.adapters.databricks.relation_configs.tags import TagsProcessor
 from dbt.adapters.databricks.relation_configs.tblproperties import TblPropertiesProcessor
 
@@ -23,6 +24,7 @@ class ViewConfig(DatabricksRelationConfigBase):
         CommentProcessor,
         ColumnCommentsProcessor,
         ColumnTagsProcessor,
+        SchemaModeProcessor,
     ]
 
     def get_changeset(self, existing: Self) -> Optional[DatabricksRelationChangeSet]:

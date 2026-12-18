@@ -29,6 +29,7 @@
   )
     {%- endif -%}
   {%- endif %}
+  {{ schema_mode_clause() }}
   {{ comment_clause() }}
   {{ tblproperties_clause() }}
   as (

@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Features
+
+- Add a `schema_mode` config for views that sets how a view adapts to upstream schema changes (`binding`, `compensation`, `type evolution`, or `evolution`) with `WITH SCHEMA`, and keeps it in sync when `view_update_via_alter` alters the view in place (thanks @officialasishkumar!) ([#1791](https://github.com/databricks/dbt-databricks/pull/1791) resolves [#1191](https://github.com/databricks/dbt-databricks/issues/1191))
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes
