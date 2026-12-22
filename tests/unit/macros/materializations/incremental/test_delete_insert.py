@@ -43,6 +43,21 @@ class TestDeleteInsertMacros(MacroTestBase):
 
     # ========== Tests for DBR 17.1+ (REPLACE ON syntax) ==========
 
+    @pytest.mark.parametrize("predicates", [[], ""])
+    def test_empty_predicates_match_omitted_predicates(self, template, context, predicates):
+        sql = self.render_delete_insert(template, context, "a", incremental_predicates=predicates)
+        self.assert_sql_equal(sql, self.render_delete_insert(template, context, "a"))
+
+    @pytest.mark.parametrize("predicates", [[], ""])
+    def test_empty_predicates_legacy(self, template, context, predicates):
+        delete, insert = self.render_legacy(
+            template, context, ["a"], incremental_predicates=predicates
+        )
+        self.assert_sql_equal(
+            delete, "delete from target where target.`a` in (select `a` from source)"
+        )
+        self.assert_sql_equal(insert, "insert into target by name select a, b from source")
+
     def test_delete_insert_sql_impl__single_unique_key__replace_on(self, template, context):
         sql = self.render_delete_insert(template, context, unique_key="a")
         expected = """
