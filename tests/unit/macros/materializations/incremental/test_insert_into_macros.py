@@ -24,6 +24,20 @@ class TestInsertOverwriteMacros(MacroTestBase):
 
         return source_relation, target_relation
 
+    def test_positional_insert_reorders_source_columns(self, template_bundle):
+        template_bundle.context["adapter"].has_dbr_capability.return_value = False
+        sql = self.run_macro(
+            template_bundle.template,
+            "insert_into_sql_impl",
+            "target",
+            ["id", "account name"],
+            "source",
+            ["account name", "ID"],
+        )
+        self.assert_sql_equal(
+            sql, "insert into target (`id`, `account name`) select `id`, `account name` from source"
+        )
+
     def test_get_insert_overwrite_sql__uses_by_name_syntax(self, template_bundle, mock_relations):
         """Test that get_insert_overwrite_sql generates INSERT OVERWRITE BY NAME syntax"""
         source_relation, target_relation = mock_relations
