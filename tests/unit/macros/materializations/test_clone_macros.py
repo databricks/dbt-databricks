@@ -2,11 +2,59 @@ import json
 from unittest.mock import Mock
 
 import pytest
+from dbt_common.clients.jinja import get_environment
+from dbt_common.exceptions.macros import MacroReturn
+from jinja2 import FileSystemLoader
 
 from dbt.adapters.databricks import constants
 from dbt.adapters.databricks.relation import DatabricksRelation
 from tests.unit.macros.base import MacroTestBase
 from tests.unit.utils import unity_relation
+
+
+@pytest.mark.parametrize("source_schema", ["prod", "PROD", "staging"])
+def test_full_refresh_skips_only_self_clones(source_schema):
+    target = DatabricksRelation.create(database="main", schema="prod", identifier="orders")
+    source = DatabricksRelation.create(database="main", schema=source_schema, identifier="orders")
+    env = get_environment()
+    env.loader = FileSystemLoader("dbt/include/databricks/macros/materializations/clone")
+    drops = []
+
+    def load_cached_relation(relation):
+        return relation.incorporate(type="table")
+
+    def macro_return(value):
+        raise MacroReturn(value)
+
+    template = env.get_template(
+        "clone.sql",
+        globals={
+            "this": target,
+            "defer_relation": source,
+            "flags": {"FULL_REFRESH": True},
+            "load_cached_relation": load_cached_relation,
+            "log": lambda *args, **kwargs: None,
+            "return": macro_return,
+            "adapter": {"resolve_file_format": lambda config: "delta"},
+            "config": {},
+            "can_clone_table": lambda: True,
+            "clone_source_has_policies": lambda relation: False,
+            "clone_requires_drop": lambda relation: True,
+            "drop_relation_if_exists": lambda relation: drops.append(relation),
+            "statement": lambda name, caller: "",
+            "should_revoke": lambda *args, **kwargs: False,
+            "apply_grants": lambda *args, **kwargs: None,
+            "persist_docs": lambda *args: None,
+        },
+    )
+    with pytest.raises(MacroReturn) as result:
+        template.module.dbt_macro__materialization_clone_databricks()
+
+    if source_schema == "staging":
+        assert drops == [target.incorporate(type="table")]
+    else:
+        assert result.value.value == {"relations": []}
+        assert not drops
 
 
 class TestCloneStrategies(MacroTestBase):

@@ -25,6 +25,12 @@
       {{ return(relations) }}
   {%- endif -%}
 
+  {%- if this.matches(database=defer_relation.database, schema=defer_relation.schema,
+                     identifier=defer_relation.identifier) -%}
+      {{ log("Skipping clone because the source and target are the same relation: " ~ this, info=True) }}
+      {{ return(relations) }}
+  {%- endif -%}
+
   {%- set other_existing_relation = load_cached_relation(defer_relation) -%}
   {%- set file_format = adapter.resolve_file_format(config) -%}
 

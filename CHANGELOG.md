@@ -1,3 +1,9 @@
+## dbt-databricks next (TBD)
+
+### Fixes
+
+- Skip self-clones so `dbt clone --full-refresh` preserves the source table (thanks @TangoEnSkai!) ([#1805](https://github.com/databricks/dbt-databricks/pull/1805) resolves [#1793](https://github.com/databricks/dbt-databricks/issues/1793))
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes
