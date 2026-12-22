@@ -2,7 +2,7 @@
 
 ### Fixes
 
-- Keep append values in target column order when the source columns are reordered on runtimes without INSERT BY NAME (thanks @TangoEnSkai!)
+- Keep append values in target column order when the source columns are reordered on runtimes without INSERT BY NAME (thanks @TangoEnSkai!) ([#1806](https://github.com/databricks/dbt-databricks/pull/1806))
 
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
