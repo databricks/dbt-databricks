@@ -1,3 +1,9 @@
+## dbt-databricks next (TBD)
+
+### Fixes
+
+- Omit empty incremental predicates from delete+insert SQL on both the REPLACE ON and legacy paths (thanks @TangoEnSkai!)
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes

@@ -145,6 +145,7 @@ INSERT INTO {{ target_relation.render() }}
 {% endmacro %}
 
 {% macro delete_insert_sql_impl(source_relation, target_relation, target_columns, unique_key, incremental_predicates) %}
+  {%- set incremental_predicates = incremental_predicates or none -%}
   {# we use target_columns to select from source to avoid potential column order issues during insert #}
   {%- set target_cols_csv = target_columns | join(', ') -%}
   {%- set predicates -%}
@@ -174,6 +175,7 @@ replace on ({{ replace_on_expr }})
 {% endmacro %}
 
 {% macro delete_insert_legacy_sql(source_relation, target_relation, target_columns, unique_keys, incremental_predicates) %}
+  {%- set incremental_predicates = incremental_predicates or none -%}
   {#-- Legacy implementation for DBR < 17.1 using DELETE FROM + INSERT INTO --#}
   {#-- Returns a list of SQL statements to be executed via execute_multiple_statements --#}
   {%- set target_cols_csv = target_columns | join(', ') -%}
