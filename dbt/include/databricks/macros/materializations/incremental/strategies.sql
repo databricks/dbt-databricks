@@ -240,7 +240,7 @@ where {{ incremental_predicates }}
     {%- set source_cols_lower = source_columns | map('lower') | list -%}
     {%- set has_insert_by_name = adapter.has_dbr_capability('insert_by_name') -%}
 
-    {%- if dest_cols_lower | sort == source_cols_lower | sort -%}
+    {%- if dest_cols_lower == source_cols_lower or (has_insert_by_name and dest_cols_lower | sort == source_cols_lower | sort) -%}
         {#-- All columns match (case-insensitive) --#}
         {%- if has_insert_by_name -%}
             {#-- DBR 12.2+: Use INSERT BY NAME for name-based matching --#}
@@ -252,7 +252,7 @@ where {{ incremental_predicates }}
             select * from {{ source_relation }}
         {%- endif -%}
     {%- else -%}
-        {#-- Columns don't match, select only columns that exist in target --#}
+        {#-- Project shared columns in target order for mismatched or reordered inputs --#}
         {#-- Note: Cannot use BY NAME with explicit column list, so use traditional syntax --#}
         {%- set common_columns = [] -%}
         {%- for dest_col in dest_columns -%}

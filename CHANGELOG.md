@@ -1,3 +1,9 @@
+## dbt-databricks next (TBD)
+
+### Fixes
+
+- Keep append values in target column order when the source columns are reordered on runtimes without INSERT BY NAME (thanks @TangoEnSkai!)
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes
