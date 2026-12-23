@@ -236,6 +236,10 @@ class QueryTagsUtils:
         # Process default tags (escape and truncate, don't validate reserved keys)
         processed_default_tags = QueryTagsUtils.process_default_tags(default_tags)
 
+        # Validation escapes values in place, so work on copies of the caller's dicts
+        connection_tags = dict(connection_tags)
+        model_tags = dict(model_tags)
+
         # Validate user-provided tags (cannot use reserved keys)
         QueryTagsUtils.validate_query_tags(connection_tags, "Connection config")
         QueryTagsUtils.validate_query_tags(model_tags, "Model config")
