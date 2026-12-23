@@ -31,7 +31,7 @@ dependencies = [
     "dbt-core>=1.11.2, <1.12.9",
     "dbt-spark>=1.10.0, <1.11.0",
     "packaging>=21.0, <27.0",
-    "pydantic>=1.10.0, <2.13.0",
+    "pydantic>=1.10.0, <2.15.0",
 ]
 
 [project.urls]

@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Under the Hood
+
+- Allow `pydantic` 2.13 and 2.14 by raising the upper bound to `<2.15.0` ([#1808](https://github.com/databricks/dbt-databricks/issues/1808))
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes
