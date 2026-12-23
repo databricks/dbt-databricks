@@ -266,6 +266,18 @@ class TestQueryTagsUtils:
         result = QueryTagsUtils.format_query_tags_for_databricks({})
         assert result == ""
 
+    def test_merge_query_tags_does_not_escape_the_inputs_in_place(self):
+        """Merging the same dicts again must not escape their values a second time."""
+        connection_tags = {"team": "a:b"}
+        model_tags = {"owner": "x,y"}
+
+        first = QueryTagsUtils.merge_query_tags(connection_tags, model_tags, {})
+        second = QueryTagsUtils.merge_query_tags(connection_tags, model_tags, {})
+
+        assert first == second == {"team": r"a\:b", "owner": r"x\,y"}
+        assert connection_tags == {"team": "a:b"}
+        assert model_tags == {"owner": "x,y"}
+
 
 class TestQueryConfigUtils:
     """Test the QueryConfigUtils class."""

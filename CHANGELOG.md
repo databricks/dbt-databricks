@@ -1,3 +1,9 @@
+## dbt-databricks next
+
+### Fixes
+
+- Stop query tag values containing `\\`, `,` or `:` being escaped again each time a connection is reopened for the same model
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes
