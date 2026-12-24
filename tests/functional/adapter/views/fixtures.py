@@ -183,6 +183,13 @@ replaced_lifecycle_view_sql = """
 select id, msg from {{ ref('seed') }}
 """
 
+replace_view_override_sql = """
+{% macro databricks__get_replace_view_sql(target_relation, sql) %}
+  {%- set marked_sql = "select *, true as replacement_marker from (" ~ sql ~ ")" -%}
+  {{ return(get_create_view_as_sql(target_relation, marked_sql)) }}
+{% endmacro %}
+"""
+
 create_view_wrapper_override_sql = """
 {% macro databricks__get_create_view_as_sql(relation, sql) %}
   {%- set marked_sql = "select *, '" ~ invocation_id ~ "' as override_marker from (" ~ sql ~ ")" -%}
