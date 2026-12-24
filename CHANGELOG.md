@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Fixes
+
+- Quote primary and foreign key constraint columns with `use_materialization_v2`, so key columns whose names need quoting, such as names with spaces, no longer fail with `PARSE_SYNTAX_ERROR` (thanks @officialasishkumar!) ([#1792](https://github.com/databricks/dbt-databricks/pull/1792) resolves [#1790](https://github.com/databricks/dbt-databricks/issues/1790))
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes

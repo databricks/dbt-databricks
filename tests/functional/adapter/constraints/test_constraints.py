@@ -409,6 +409,38 @@ class TestV2IncrementalUnnamedPrimaryKeyReconciliation:
         assert "fk_v2_unnamed_pk_child" in self._foreign_key_names(project)
 
 
+@pytest.mark.skip_profile("databricks_cluster")
+class TestV2KeyConstraintsQuoteColumns:
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {"flags": {"use_materialization_v2": True}}
+
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {
+            "schema.yml": override_fixtures.quoted_key_columns_schema_yml,
+            "quoted_key_columns_parent.sql": override_fixtures.quoted_key_columns_parent_sql,
+            "quoted_key_columns_child.sql": override_fixtures.quoted_key_columns_child_sql,
+        }
+
+    def test_key_constraints_on_columns_needing_quotes(self, project):
+        util.run_dbt(["run"])
+
+        rows = project.run_sql(
+            """
+            SELECT kcu.constraint_name, kcu.column_name
+            FROM {database}.information_schema.key_column_usage kcu
+            WHERE kcu.table_schema = '{schema}'
+            """,
+            fetch="all",
+        )
+        assert {(row[0], row[1]) for row in rows} == {
+            ("pk_quoted_key_columns_parent", "Id"),
+            ("pk_quoted_key_columns_child", "Item Id"),
+            ("fk_quoted_key_columns_child", "Parent Id"),
+        }
+
+
 class V2SaferReplaceKeysBase:
     @pytest.fixture(scope="class")
     def project_config_update(self):
