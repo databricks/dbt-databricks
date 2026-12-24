@@ -114,6 +114,21 @@ class TestPrimaryKeyConstraint:
         )
         assert constraint.render() == "CONSTRAINT pk_child PRIMARY KEY (`Item Id`, `Ts`)"
 
+    @pytest.mark.parametrize(
+        "column, rendered",
+        [
+            ("ts TIMESERIES", "`ts` TIMESERIES"),
+            ("ts  timeseries ", "`ts` TIMESERIES"),
+            ("`ts` TIMESERIES", "`ts` TIMESERIES"),
+            ("Event Time TIMESERIES", "`Event Time` TIMESERIES"),
+            ("`ts timeseries`", "`ts timeseries`"),
+            ("timeseries", "`timeseries`"),
+        ],
+    )
+    def test_primary_key_constraint_render__timeseries_column(self, column, rendered):
+        constraint = PrimaryKeyConstraint(type=ConstraintType.primary_key, columns=["id", column])
+        assert constraint.render() == f"PRIMARY KEY (`id`, {rendered})"
+
 
 class TestForeignKeyConstraint:
     def test_foreign_key_constraint_from_dict__valid(self):

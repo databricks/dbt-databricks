@@ -1,3 +1,4 @@
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any, ClassVar, Optional, TypeVar
@@ -24,6 +25,9 @@ CONSTRAINT_SUPPORT = {
     ConstraintType.primary_key: ConstraintSupport.NOT_ENFORCED,
     ConstraintType.foreign_key: ConstraintSupport.NOT_ENFORCED,
 }
+
+# A trailing TIMESERIES marks a primary key column and is not part of its name.
+_TIMESERIES_KEY_COLUMN = re.compile(r"(.+?)\s+timeseries\s*", re.IGNORECASE)
 
 # Types
 """Generic type variable for constraints."""
@@ -91,6 +95,12 @@ def _render_columns(columns: list[str]) -> str:
     return ", ".join(quote(column) for column in columns)
 
 
+def _render_primary_key_column(column: str) -> str:
+    if match := _TIMESERIES_KEY_COLUMN.fullmatch(column):
+        return f"{quote(match.group(1))} TIMESERIES"
+    return quote(column)
+
+
 class CustomConstraint(TypedConstraint):
     str_type = "custom"
 
@@ -110,7 +120,8 @@ class PrimaryKeyConstraint(TypedConstraint):
             raise self._render_error([["columns"]])
 
     def _render_suffix(self) -> str:
-        suffix = f"PRIMARY KEY ({_render_columns(self.columns)})"
+        columns = ", ".join(_render_primary_key_column(column) for column in self.columns)
+        suffix = f"PRIMARY KEY ({columns})"
         if self.expression:
             suffix += f" {self.expression}"
         return suffix
