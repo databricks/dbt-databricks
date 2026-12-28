@@ -83,6 +83,12 @@ class TestCheckConstraint:
         constraint = CheckConstraint.from_dict({"type": "check", "expression": "1 = 1"})
         assert constraint.render().endswith(" CHECK (1 = 1)")
 
+    def test_check_constraint_render__wraps_expression_with_outer_parentheses(self):
+        constraint = CheckConstraint.from_dict(
+            {"type": "check", "name": "chk", "expression": "(a > 0) or (b > 0)"}
+        )
+        assert constraint.render() == "CONSTRAINT chk CHECK ((a > 0) or (b > 0))"
+
 
 class TestPrimaryKeyConstraint:
     def test_primary_key_constraint_from_dict__valid(self):

@@ -1,3 +1,9 @@
+## dbt-databricks next
+
+### Fixes
+
+- Wrap every `check` constraint expression in parentheses, so one that starts and ends with separate groups, such as `(a > 0) or (b > 0)`, no longer fails with a syntax error
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes
