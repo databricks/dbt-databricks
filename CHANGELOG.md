@@ -2,7 +2,7 @@
 
 ### Features
 
-- Add an opt-in `reuse_sessions: true` profile setting that keeps one SQL session per thread between models on all-purpose clusters instead of opening one per model; temporary views and `SET`/`USE` statements from hooks or macros then carry over to later models on the same thread ([#XXXX](https://github.com/databricks/dbt-databricks/pull/XXXX))
+- Add an opt-in `reuse_sessions: true` profile setting that keeps one SQL session per thread between models on all-purpose clusters instead of opening one per model; temporary views and `SET`/`USE` statements from hooks or macros then carry over to later models on the same thread ([#1812](https://github.com/databricks/dbt-databricks/pull/1812))
 
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
