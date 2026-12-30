@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from types import TracebackType
@@ -193,6 +194,7 @@ class DatabricksHandle:
         self._cursor: Optional[CursorWrapper] = None
         self._dbr_version: Optional[tuple[int, int]] = None
         self._is_cluster = is_cluster
+        self.last_used = time.monotonic()
 
     @property
     def dbr_version(self) -> tuple[int, int]:
@@ -322,6 +324,7 @@ class DatabricksHandle:
         if self._cursor:
             self._cursor.close()
         self._cursor = CursorWrapper(f(self._conn.cursor()))
+        self.last_used = time.monotonic()
         return self._cursor
 
     def __del__(self) -> None:

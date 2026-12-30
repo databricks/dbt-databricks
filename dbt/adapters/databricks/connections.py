@@ -85,6 +85,10 @@ DATABRICKS_QUERY_COMMENT = f"""
 """
 
 
+# Clusters evict idle sessions, so a session that waited longer than this is replaced.
+MAX_SESSION_IDLE_SECONDS = 60
+
+
 @dataclass(frozen=True)
 class QueryContextWrapper:
     """
@@ -273,6 +277,10 @@ class DatabricksConnectionManager(SparkConnectionManager):
         # Get a connection for this thread
         conn = self.get_if_exists()
 
+        if conn and self._reuses_sessions(conn) and not self._can_serve(conn, wrapped):
+            self.release(keep_session=False)
+            conn = None
+
         if conn and conn.name == conn_name and conn.state == "open":
             # Found a connection and nothing to do, so just return it
             return conn
@@ -288,6 +296,25 @@ class DatabricksConnectionManager(SparkConnectionManager):
                 fire_event(ConnectionReused(orig_conn_name=orig_conn_name, conn_name=conn_name))
 
         return conn
+
+    @staticmethod
+    def _reuses_sessions(conn: Connection) -> bool:
+        return (
+            conn.state == ConnectionState.OPEN
+            and conn.credentials.reuse_sessions
+            and is_cluster_http_path(
+                cast(DatabricksDBTConnection, conn).http_path, conn.credentials.cluster_id
+            )
+        )
+
+    @staticmethod
+    def _can_serve(conn: Connection, context: QueryContextWrapper) -> bool:
+        http_path = QueryConfigUtils.get_http_path(context, conn.credentials)
+        idle_seconds = time.monotonic() - conn.handle.last_used
+        return (
+            cast(DatabricksDBTConnection, conn).http_path == http_path
+            and idle_seconds <= MAX_SESSION_IDLE_SECONDS
+        )
 
     def _create_fresh_connection(
         self, conn_name: str, query_header_context: QueryContextWrapper
@@ -452,10 +479,12 @@ class DatabricksConnectionManager(SparkConnectionManager):
         )
 
     # override
-    def release(self) -> None:
+    def release(self, keep_session: bool = True) -> None:
         with self.lock:
             conn = cast(Optional[DatabricksDBTConnection], self.get_if_exists())
             if conn is None:
+                return
+            if keep_session and self._reuses_sessions(conn):
                 return
             self.clear_thread_connection()
 
@@ -466,9 +495,7 @@ class DatabricksConnectionManager(SparkConnectionManager):
     # override
     def cleanup_all(self) -> None:
         with self.lock:
-            # Close the current thread connection if it exists
-            conn = cast(Optional[DatabricksDBTConnection], self.get_if_exists())
-            if conn:
+            for conn in self.thread_connections.values():
                 fire_event(ConnectionClosedInCleanup(conn_name=cast_to_str(conn.name)))
                 self.close(conn)
 

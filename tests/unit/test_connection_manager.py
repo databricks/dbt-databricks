@@ -1,10 +1,13 @@
 import threading
+import time
 from multiprocessing import get_context
 from unittest.mock import Mock, patch
 
 import pytest
+from dbt.adapters.contracts.connection import ConnectionState
 
 from dbt.adapters.databricks.connections import (
+    MAX_SESSION_IDLE_SECONDS,
     DatabricksConnectionManager,
     DatabricksDBTConnection,
 )
@@ -249,3 +252,93 @@ class TestRelease:
             connection_manager.release()
 
         mock_close.assert_not_called()
+
+
+class TestReuseSessions:
+    CLUSTER = "sql/protocolv1/o/1/cluster-a"
+
+    @pytest.fixture
+    def creds(self):
+        creds = Mock(spec=DatabricksCredentials)
+        creds.reuse_sessions = True
+        creds.cluster_id = None
+        creds.http_path = self.CLUSTER
+        creds.compute = {"other": {"http_path": "sql/protocolv1/o/1/cluster-b"}}
+        return creds
+
+    @pytest.fixture
+    def manager(self, creds):
+        manager = DatabricksConnectionManager(Mock(credentials=creds), get_context("spawn"))
+        with patch.object(DatabricksConnectionManager, "_cache_dbr_capabilities"):
+            yield manager
+
+    @staticmethod
+    def run_node(manager, name, compute=None):
+        context = Mock(config=Mock(extra={}, materialized="table"))
+        context.config.get = {"databricks_compute": compute}.get
+        conn = manager.set_connection_name(name, context)
+        if conn.state != ConnectionState.OPEN:
+            conn.handle = Mock(last_used=time.monotonic())
+            conn.state = ConnectionState.OPEN
+        return conn.handle
+
+    def test_next_node_on_thread_reuses_session(self, manager):
+        first = self.run_node(manager, "a")
+        manager.release()
+        second = self.run_node(manager, "b")
+
+        assert second is first
+        first.close.assert_not_called()
+        assert manager.get_thread_connection().name == "b"
+
+    @pytest.mark.parametrize(
+        "http_path, reuse_sessions",
+        [(CLUSTER, False), ("sql/1.0/warehouses/abc", True)],
+        ids=["not_opted_in", "sql_warehouse"],
+    )
+    def test_release_closes_session(self, manager, creds, http_path, reuse_sessions):
+        creds.http_path = http_path
+        creds.reuse_sessions = reuse_sessions
+        handle = self.run_node(manager, "a")
+        manager.release()
+
+        handle.close.assert_called_once()
+        assert manager.get_if_exists() is None
+
+    def test_failed_node_closes_session(self, manager):
+        handle = self.run_node(manager, "a")
+        manager.release(keep_session=False)
+
+        handle.close.assert_called_once()
+        assert manager.get_if_exists() is None
+
+    def test_idle_session_is_replaced(self, manager):
+        first = self.run_node(manager, "a")
+        manager.release()
+        first.last_used -= MAX_SESSION_IDLE_SECONDS + 1
+
+        assert self.run_node(manager, "b") is not first
+        first.close.assert_called_once()
+
+    def test_node_on_other_compute_gets_its_own_session(self, manager):
+        first = self.run_node(manager, "a")
+        manager.release()
+
+        assert self.run_node(manager, "b", compute="other") is not first
+        first.close.assert_called_once()
+        assert manager.get_thread_connection().http_path.endswith("cluster-b")
+
+    def test_cleanup_closes_sessions_kept_by_other_threads(self, manager):
+        handles = []
+
+        def work():
+            handles.append(self.run_node(manager, "a"))
+            manager.release()
+
+        worker = threading.Thread(target=work)
+        worker.start()
+        worker.join()
+        manager.cleanup_all()
+
+        handles[0].close.assert_called_once()
+        assert not manager.thread_connections

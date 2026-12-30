@@ -444,6 +444,11 @@ class DatabricksAdapter(SparkAdapter):
                 self.connections.query_header.set(name, query_header_context)
             self.acquire_connection(name, query_header_context)
             yield
+        except BaseException:
+            # A failed node can leave session settings half-applied.
+            if should_release_connection:
+                self.connections.release(keep_session=False)
+            raise
         finally:
             if should_release_connection:
                 self.release_connection()

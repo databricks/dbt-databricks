@@ -3,7 +3,7 @@ import warnings
 from dataclasses import fields
 from multiprocessing import get_context
 from typing import Any, Optional
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import agate
 import dbt.flags as flags
@@ -1148,6 +1148,26 @@ class TestDatabricksAdapter(DatabricksAdapterBase):
 
         result = DatabricksAdapter.generate_unique_temporary_table_suffix(suffix_initial)
         assert not re.match(r"[^A-Za-z0-9_]+", result.replace(suffix_initial, ""))
+
+
+class TestConnectionNamed(DatabricksAdapterBase):
+    @pytest.fixture
+    def connections(self, setUp):
+        adapter = DatabricksAdapter(self._get_config(), get_context("spawn"))
+        adapter.connections = Mock(query_header=None)
+        self.adapter = adapter
+        return adapter.connections
+
+    def test_failed_node_does_not_keep_session(self, connections):
+        with pytest.raises(ValueError):
+            with self.adapter.connection_named("model"):
+                raise ValueError
+        assert connections.release.call_args_list[0] == call(keep_session=False)
+
+    def test_successful_node_may_keep_session(self, connections):
+        with self.adapter.connection_named("model"):
+            pass
+        connections.release.assert_called_once_with()
 
 
 class TestCheckNotFound:
