@@ -73,3 +73,6 @@ Notes:
   `CREATE OR REPLACE MATERIALIZED VIEW` by default, or builds a new MV under
   `use_safer_relation_operations` or a `partition_by` change; either way, Databricks drops the
   policies the new definition omits.
+- `expectations` are rendered by `get_create_materialized_view_as_sql` and diffed through the
+  `dbt.expectations_hash` table property (see the [streaming table](streaming_table_flow.md)
+  notes). A change to them is a configuration change that replaces the materialized view.

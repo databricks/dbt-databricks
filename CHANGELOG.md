@@ -1,3 +1,9 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Features
+
+- Add an `expectations` model config that declares data quality expectations on streaming tables and materialized views, each with an optional `on_violation` of `warn`, `drop`, or `fail`; a change to `expectations` follows `on_configuration_change` (thanks @stevenayers!) ([#1775](https://github.com/databricks/dbt-databricks/pull/1775) resolves [#634](https://github.com/databricks/dbt-databricks/issues/634))
+
 ## dbt-databricks 1.13.2 (Dec 18, 2026)
 
 ### Fixes

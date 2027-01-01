@@ -71,3 +71,9 @@ Notes:
   and dbt never issues a drop. But every in-place config change re-issues
   `CREATE OR REFRESH STREAMING TABLE` before setting the declared filter, and a replacement
   builds a new table; Databricks drops the policies those definitions omit.
+- **Expectations** (`expectations` config) are diffed through a fingerprint, because Databricks
+  returns their expressions rewritten. Every `CREATE` and every in-place `CREATE OR REFRESH`
+  declares the configured list together with a `dbt.expectations_hash` table property holding its
+  hash, and the configuration diff compares that property with the hash of the model's list. A
+  difference is a configuration change that is applied in place and affects only rows processed
+  afterwards.
