@@ -1,9 +1,25 @@
+## dbt-databricks 1.13.3 (TBD)
+
+### Features
+
+- Add an `expectations` model config that declares data quality expectations on streaming tables and materialized views, each with an optional `on_violation` of `warn`, `drop`, or `fail`; a change to `expectations` follows `on_configuration_change` (thanks @stevenayers!) ([#1775](https://github.com/databricks/dbt-databricks/pull/1775) resolves [#634](https://github.com/databricks/dbt-databricks/issues/634))
+
+## dbt-databricks 1.13.2 (Dec 18, 2026)
+
+### Fixes
+
+- Skip the post-build `OPTIMIZE` on `liquid_clustered_by` tables that Predictive Optimization maintains; `skip_optimize: false` now forces it, also for `auto_liquid_cluster` models ([#1781](https://github.com/databricks/dbt-databricks/pull/1781))
+- **BREAKING:** Keep row filters and column masks that a model doesn't declare on `CREATE OR REPLACE` rebuilds and incremental runs instead of removing them; users who relied on removing a policy from dbt config to drop it must now drop it in Databricks or a post-hook ([#1785](https://github.com/databricks/dbt-databricks/pull/1785) resolves [#1782](https://github.com/databricks/dbt-databricks/issues/1782))
+
+### Under the Hood
+
+- Allow `dbt-core` 1.12.8 ([#1797](https://github.com/databricks/dbt-databricks/pull/1797))
+
 ## dbt-databricks 1.13.1 (Nov 19, 2026)
 
 ### Features
 
 - Accept `use_materialization_v2` as a model config, so a project or an individual table or incremental model can choose between the atomic `CREATE OR REPLACE TABLE … AS SELECT` path and the create-then-insert path; models that don't set it follow the `use_materialization_v2` behavior flag, and view models ignore it ([#1718](https://github.com/databricks/dbt-databricks/pull/1718))
-- Add an `expectations` model config that declares data quality expectations on streaming tables and materialized views, each with an optional `on_violation` of `warn`, `drop`, or `fail`; a change to `expectations` follows `on_configuration_change` (thanks @stevenayers!) (resolves [#634](https://github.com/databricks/dbt-databricks/issues/634))
 
 ### Fixes
 
